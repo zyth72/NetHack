@@ -92,7 +92,7 @@ class Board:
         self.cells = {}
         self.actions = deque(maxlen=4)
         self.captions = deque(maxlen=4)
-        self.messages = deque(maxlen=10)
+        self.messages = deque(maxlen=2)
         self.event = self.scene = None
 
     def apply(self, event):
@@ -115,7 +115,11 @@ class Board:
             self.scene = event
         self.event = event
         self.actions.append(describe(event))
-        self.messages.extend(event["messages"])
+        for message in event["messages"]:
+            repeats = 1
+            if self.messages and self.messages[-1][0] == message:
+                repeats += self.messages.pop()[1]
+            self.messages.append((message, repeats))
 
     def render(self, columns, rows, color=False, replay=False):
         width = max(1, columns - 2)
@@ -184,7 +188,7 @@ class Board:
         marks[x, y] = ("@", "1;96")
         count = min(max(1, len(monsters)), 4 if roomy else 2)
         history = 4 if roomy else 1
-        height = min(21, max(1, rows - len(lines) - count - history - (9 if roomy else 5)))
+        height = min(21, max(1, rows - len(lines) - count - history - (7 if roomy else 4)))
         cols = min(79, (width + 1) // 2)
         xs, ys = zip(*(self.cells.keys() | marks.keys()))
         height = min(height, max(ys) - min(ys) + 1)
@@ -219,11 +223,18 @@ class Board:
             add("── 行动  /  MCP", 96)
         for action in list(self.actions)[-history:]:
             add(action, 97 if action == self.actions[-1] else 90)
-        if roomy:
-            add("── 游戏消息", 96)
-        history_lines = [s for m in self.messages for s in chunks(m, width)]
-        for line in history_lines[-max(1, rows - len(lines)):]:
-            add(line)
+        if self.messages:
+            if roomy:
+                add("── 游戏消息", 96)
+            limit = min(3, max(1, rows - len(lines)))
+            messages = [f"×{n} {msg}" if n > 1 else msg for msg, n in self.messages]
+            latest = messages[-1]
+            if len(messages) == 2:
+                earlier = list(chunks(messages[0], width))
+                if len(earlier) + len(list(chunks(latest, width))) <= limit:
+                    for line in earlier:
+                        add(line)
+            paragraph(latest, limit, None)
         # Small rooms leave space for earlier captions without displacing
         # creatures, actions or messages. Show only complete captions.
         if roomy and len(self.captions) > 1:

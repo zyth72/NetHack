@@ -213,6 +213,21 @@ def test_board_forgets_cells_and_creatures():
     assert not board.captions and len(board.actions) == 1
 
 
+def test_only_two_recent_messages_fit_in_three_rows():
+    board = Board()
+    event = sample_event()
+    board.apply(dict(event, messages=["old", "recent", "latest"]))
+    assert board.render(50, 44).split("── 游戏消息\n")[1].splitlines() == [
+        " recent", " latest"]
+    board.apply(dict(event, messages=["latest", "latest"]))
+    assert board.render(50, 44).split("── 游戏消息\n")[1].splitlines() == [
+        " recent", " ×3 latest"]
+    board.apply(dict(event, messages=["more " * 70]))
+    messages = board.render(50, 44).split("── 游戏消息\n")[1].splitlines()
+    assert len(messages) == 3 and messages[-1].endswith("…")
+    assert "latest" not in messages[0]
+
+
 @pytest.mark.parametrize("columns,rows", [(50, 44), (80, 24), (33, 32), (28, 18)])
 def test_terminal_size_and_escaping(columns, rows):
     board = Board()
