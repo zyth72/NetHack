@@ -93,6 +93,8 @@ def test_live_game_and_replay(tmp_path):
             assert "\033" not in output
             replay = watch(tmp_path, "--replay", "--delay", "0").stdout
             assert replay.count("NetHack  /") == len(events) and "等待回答" in replay
+            clip = watch(tmp_path, "--replay", "--delay", "0", "--to-turn", str(first["turn"])).stdout
+            assert clip.count("NetHack  /") == 1 and "探索第一层。" in clip
             captions = watch(tmp_path, "--decisions", "--from-turn", str(dropped["turn"])).stdout
             assert len(captions.splitlines()) == 2
             assert "放下一颗苹果" in captions and "探索第一层" not in captions
@@ -249,6 +251,7 @@ def test_terminal_size_and_escaping(columns, rows):
 
 
 def test_watch_invalid_input(tmp_path):
-    for args in (("--once",), ("--delay", "nan"), ("--from-turn", "-1")):
+    for args in (("--once",), ("--delay", "nan"), ("--replay", "--from-turn", "-1"),
+                 ("--once", "--to-turn", "1"), ("--decisions", "--from-turn", "5", "--to-turn", "1")):
         assert watch(tmp_path, *args, check=False).returncode == 2
     assert not list(tmp_path.iterdir())

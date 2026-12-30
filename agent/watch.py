@@ -292,14 +292,17 @@ def main():
     mode.add_argument("--replay", action="store_true", help="Replay from the first decision")
     mode.add_argument("--decisions", action="store_true", help="Print the player's public captions and exit")
     parser.add_argument("--from-turn", type=int, default=0, help="Skip earlier replay frames or captions")
+    parser.add_argument("--to-turn", type=int, help="Last turn to replay or list, inclusive")
     parser.add_argument("--delay", type=float, default=0.75, help="Seconds per replay decision")
     args = parser.parse_args()
     if not re.fullmatch("[A-Za-z0-9_-]{1,32}", args.slot):
         parser.error("invalid slot")
     if not math.isfinite(args.delay) or args.delay < 0:
         parser.error("invalid delay")
-    if args.from_turn < 0 or (args.from_turn and not (args.replay or args.decisions)):
-        parser.error("--from-turn requires --replay or --decisions and a nonnegative turn")
+    if (args.from_turn or args.to_turn is not None) and not (args.replay or args.decisions):
+        parser.error("turn ranges require --replay or --decisions")
+    if args.from_turn < 0 or (args.to_turn is not None and args.to_turn < args.from_turn):
+        parser.error("invalid turn range")
     path = state_home() / args.slot / "watch.jsonl"
     tty = sys.stdout.isatty() and not (args.once or args.decisions)
     board = Board()
@@ -323,6 +326,8 @@ def main():
                 if dirty or size != shutil.get_terminal_size((80, 32)):
                     draw()
                 continue
+            if args.to_turn is not None and event["turn"] > args.to_turn:
+                break
             board.apply(event)
             dirty = True
             if event["turn"] < args.from_turn:

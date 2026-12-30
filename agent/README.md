@@ -137,6 +137,8 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 | `agent/watch.sh demo --decisions` | 按回合列出玩家主动提供的解说和对应动作。可加 `--from-turn 180`。 |
 | `agent/watch.sh demo --replay --delay 0.3` | 从开局回放，每个决策点停留 0.3 秒。加 `--from-turn 180` 可跳过前面的画面，地图仍从头重建。 |
 
+用 `agent/watch.sh demo --replay --from-turn 481 --to-turn 493` 可以只看一段战斗。起止回合都包含在内，同一回合内的多次操作会依次显示。将 `--replay` 换成 `--decisions` 可只读该段解说。
+
 开播后，独立动作、`act`、回答、取消、开局、保存和恢复工具都接受可选的 `decision`。玩家模型可以在探索方向变化、遇敌或处理装备时，写一句基于角色已知信息的公开说明。普通移动可以省略。下例假定 ID 74 是本局已知的睡眠魔杖。
 
 ```json
