@@ -6,7 +6,7 @@
 
 ## 从仓库根目录构建
 
-在 Linux 的 `agent-runtime` 分支运行。需要 Git、Bash、GNU Make、C 编译器、Python 3.10 及以上、Jansson 和 zlib 开发包。构建使用仓库里的 Lua。以下命令适用于 Ubuntu 24.04。
+在 Linux 上进入包含 `agent/` 的仓库根目录。需要 Git、Bash、GNU Make、C 编译器、Python 3.10 及以上、Jansson 和 zlib 开发包。构建使用仓库里的 Lua。以下命令适用于 Ubuntu 24.04。
 
 ```bash
 sudo apt-get install build-essential git python3-venv libjansson-dev zlib1g-dev
@@ -143,7 +143,7 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 
 - `save_game({})` 保存当前槽位并等待游戏进程退出。`list_saves({})` 列出存档。`load_game({"slot":"demo"})` 在新进程里恢复，成功后按原版规则消耗存档。再次断开前要重新保存。断开连接不会代为存档。
 - 槽位默认 `default`，可用 1 到 32 个英文字母、数字、下划线或短横线。默认存放在 `$XDG_STATE_HOME/nethack-agent`，未设置时为 `~/.local/state/nethack-agent`。设置 `NETHACK_AGENT_HOME` 可覆盖。一个槽位不能由两个进程同时使用，开新局不会覆盖已有存档。
-- `quit({})` 会触发确认。死亡、主动退出、逃离和飞升分别对应 `result.outcome` 的 `died`、`quit`、`escaped` 和 `ascended`。结算含原因、回合、得分、金币、等级和深度，进程结束后仍可用 `observe` 读取，直到开始另一局或关闭服务。
+- `quit({})` 会触发确认。只有回答 `yes` 才会放弃当前游戏。回答 `no` 或调用 `cancel` 会回到同一回合。死亡、主动退出、逃离和飞升分别对应 `result.outcome` 的 `died`、`quit`、`escaped` 和 `ascended`。结算含原因、回合、得分、金币、等级和深度，进程结束后仍可用 `observe` 读取，直到开始另一局或关闭服务。
 
 ## 本地直播与决策回放
 

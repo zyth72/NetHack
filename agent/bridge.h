@@ -11,6 +11,7 @@
 #define put(json, key, val) json_object_set_new((json), (key), (val))
 
 const char *agent_string(json_t *, const char *);
+const char *agent_current_action(void);
 void agent_init_port(void);
 void agent_select_player(void);
 void agent_message(const char *);

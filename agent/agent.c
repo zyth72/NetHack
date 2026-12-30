@@ -16,6 +16,12 @@ agent_string(json_t *obj, const char *key)
     return s ? s : "";
 }
 
+const char *
+agent_current_action(void)
+{
+    return agent_string(command, "action");
+}
+
 static void
 send_json(json_t *packet)
 {
@@ -320,7 +326,7 @@ agent_command(int (*movement[][N_MOVEMODES])(void))
         report("ready", NULL, NULL);
         agent_end_command();
         command = read_json();
-        action = agent_string(command, "action");
+        action = agent_current_action();
         if (!allowed(action)) {
             failure = "unsupported_action";
             continue;
