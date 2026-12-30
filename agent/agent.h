@@ -12,6 +12,9 @@ void agent_saved(void);
 void agent_finished(int);
 void agent_wish(const char *, char *);
 void agent_menu_object(winid, struct obj *);
+void agent_menu_bill(winid, struct obj *, long, boolean);
+void agent_finances(long, long);
+void agent_shop_account(const char *, long, long, boolean);
 char agent_crystal_target(void);
 int agent_terrain_glyph(coordxy, coordxy, boolean);
 #endif

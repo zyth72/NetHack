@@ -73,6 +73,80 @@ def test_overloaded_wand_does_not_fire(call, engine):
     assert charges(engine)[uid] == before[uid] - 1
 
 
+@pytest.mark.parametrize("fixture", ["backfire", "empty_wand"])
+def test_wand_failure_consumes_turn_but_not_direction(call, engine, fixture):
+    engine.fixture = fixture
+    first = call("new_game")
+    own, other = [i for i in first["inventory"] if i["class"] == "wand"]
+    uid = other["item_id"]
+    assert other["type"] == own["type"] == "sleep"
+    assert not {"charges", "beatitude"}.intersection(other)
+    before = charges(engine)
+    result = call("zap", item_id=uid, direction=[1, 0])
+    assert result["status"] == "ready" and result["turns_elapsed"] == 1
+    if fixture == "backfire":
+        assert result["player"]["hp"] < first["player"]["hp"]
+        assert result["inventory_changes"]["removed_ids"] == [uid]
+        assert any("suddenly explodes" in line for line in result["messages"])
+        del before[uid]
+        call("zap", item_id=uid, error="item_not_in_inventory")
+    else:
+        assert before[uid] == 0
+        assert result["player"]["hp"] == first["player"]["hp"]
+        assert "Nothing happens." in result["messages"]
+    assert charges(engine) == before
+    pending = call("zap", item_id=own["item_id"])["pending"]
+    assert pending["kind"] == "direction"
+    call("cancel", request_id=pending["request_id"])
+
+
+def test_unpaid_wand_usage_and_payment(call, engine):
+    engine.fixture = "shop"
+    first = call("new_game")
+    owned = item(first, "wand")
+    wallet = item(first, "coin")["quantity"]
+    pickup = call("pickup")
+    wand = next(i for i in pickup["inventory_changes"]["items"] if i.get("unpaid"))
+    uid, price = wand["item_id"], wand["unpaid_price"]
+    assert wand["type"] == owned["type"] == "sleep"
+    assert uid != owned["item_id"] and "charges" not in wand
+    initial = charges(engine)
+    assert engine.usage_debt == 0
+    call("zap", item_id=item(first, "food")["item_id"], error="wrong_item_type")
+    assert charges(engine) == initial and engine.usage_debt == 0
+    fired = call("zap", item_id=uid, direction=[1, 0])
+    assert fired["turns_elapsed"] == 1 and "finances" not in fired
+    initial[uid] -= 1
+    assert charges(engine) == initial
+    fee = engine.usage_debt
+    assert fee == price // 4 > 0
+    assert "charges" not in call("inspect", item_id=uid)["item"]
+    report = call("act", action="showgold")
+    assert report["turns_elapsed"] == 0
+    assert report["finances"] == {
+        "wallet": wallet, "known_stashed": 0,
+        "accounts": [{"shopkeeper": "Ilya", "current": True, "debt": price + fee, "credit": 0}],
+    }
+    assert "finances" not in call("observe")
+    # The shopkeeper collects usage fees before asking which goods to buy.
+    pending = call("act", action="pay")["pending"]
+    assert engine.usage_debt == 0
+    call("cancel", request_id=pending["request_id"])
+    after_cancel = call("act", action="showgold")["finances"]
+    assert after_cancel["wallet"] == wallet - fee
+    assert after_cancel["accounts"][0]["debt"] == price
+    pending = call("act", action="pay")["pending"]
+    option, = pending["options"]
+    assert option["item_id"] == uid and option["price"] == price and not option["used_up"]
+    call("answer", request_id=pending["request_id"],
+         selections=[{"option_id": option["option_id"]}])
+    paid = call("inspect", item_id=uid)["item"]
+    assert not {"unpaid", "unpaid_price", "charges"}.intersection(paid)
+    final = call("act", action="showgold")["finances"]
+    assert final["wallet"] == wallet - fee - price and not final["accounts"]
+    assert charges(engine) == initial
+
+
 def test_wish_and_request_lifetime(call, engine):
     engine.fixture = "items"
     start = call("new_game")

@@ -25,7 +25,7 @@ $(HINTOBJ): %.o: ../agent/%.c $(HACK_H) ../agent/agent.h ../agent/bridge.h
 	$(CC) $(CFLAGS) -Wall -Wextra -c -o $@ $<
 
 agent.o: ../agent/commands.inc
-cmd.o detect.o end.o getpos.o invent.o pickup.o save.o spell.o zap.o: ../agent/agent.h
+cmd.o detect.o end.o getpos.o invent.o pickup.o save.o shk.o spell.o zap.o: ../agent/agent.h
 endif
 
 ifdef MAKEFILE_TOP

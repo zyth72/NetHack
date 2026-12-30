@@ -15,6 +15,7 @@ class Scenario(Engine):
     def send(self, command):
         packet = super().send(command)
         self.wands = packet.get("_test", {}).get("wands", [])
+        self.usage_debt = packet.get("_test", {}).get("usage_debt")
         return packet
 
 

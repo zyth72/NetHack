@@ -79,7 +79,7 @@
 | `untrap` | Check or disarm a trap in a direction, including here. | direction | 确认 | 是 |
 | `force` | Force a container lock. | — | 确认 | — |
 | `ride` | Mount in a direction or dismount. | direction? | — | — |
-| `pay` | Pay a shopkeeper. Select the recipient if prompted. | target? | 坐标、账单或金额 | — |
+| `pay` | Pay a shopkeeper. Usage fees can be collected before the menu. Choose whole rows by option_id using price, used_up and item_id when present. | target? | 坐标、账单或金额 | — |
 | `sit` | Sit down here. | — | — | — |
 | `wipe` | Wipe your face. | — | — | — |
 | `engrave` | Write on the floor. Omit item_id to choose a tool or fingers. | item_id? | 工具、确认与文本 | — |
@@ -105,7 +105,7 @@
 | `chronicle` | Review major events. | — | — | — |
 | `known` | List discovered object types. | — | — | — |
 | `overview` | Review remembered dungeon levels. | — | — | — |
-| `showgold` | Review gold, shop credit or debt. | — | — | — |
+| `showgold` | Read finances: wallet, known_stashed and shop accounts with debt and credit. Costs no time. | — | — | — |
 | `vanquished` | Review defeated creatures. | — | — | — |
 | `genocided` | Review extinct or genocided species. | — | — | — |
 | `annotate` | Name the current level. | — | 文本 | — |

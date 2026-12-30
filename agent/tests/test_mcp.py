@@ -226,6 +226,38 @@ def test_door_mcp(tmp_path):
     asyncio.run(run())
 
 
+def test_shop_mcp(tmp_path):
+    """Distinguish identically named used and intact goods without parsing labels."""
+    async def run():
+        async with client(tmp_path, "potion_shop") as call:
+            await call("new_game")
+            start = (await call("act", action="showgold"))["finances"]
+            assert start["accounts"] == []
+            pickup = await call("pickup")
+            goods = next(i for i in pickup["inventory_changes"]["items"] if i.get("unpaid"))
+            assert goods["quantity"] == 2
+            uid = goods["item_id"]
+            await call("quaff", item_id=uid)
+            left = (await call("inspect", item_id=uid))["item"]
+            assert left["quantity"] == 1 and left["unpaid_price"] * 2 == goods["unpaid_price"]
+            request = (await call("act", action="pay"))["pending"]
+            used, intact = sorted(request["options"], key=lambda o: not o["used_up"])
+            assert used["used_up"] and "item_id" not in used
+            assert not intact["used_up"] and intact["item_id"] == uid
+            assert used["price"] == intact["price"] == left["unpaid_price"]
+            selections = [{"option_id": row["option_id"]} for row in (used, intact)]
+            await call("answer", request_id=request["request_id"],
+                       selections=[{**selections[0], "count": 1}], error="invalid_answer")
+            await call("answer", request_id=request["request_id"], selections=selections)
+            final = (await call("act", action="showgold"))["finances"]
+            assert start["wallet"] - final["wallet"] == goods["unpaid_price"]
+            assert final["accounts"] == []
+            print("MCP shop", uid, "used", used["price"], "intact", intact["price"],
+                  "wallet", start["wallet"], "->", final["wallet"])
+
+    asyncio.run(run())
+
+
 def test_ascension_mcp(tmp_path):
     async def run():
         async with client(tmp_path, "ascension") as call:

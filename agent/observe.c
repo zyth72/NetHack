@@ -49,6 +49,8 @@ agent_inventory_item(struct obj *obj)
         put(item, "charges", json_integer(obj->spe));
     if (obj->unpaid)
         put(item, "unpaid", json_true());
+    if (!iflags.suppress_price && !program_state.restoring && is_unpaid(obj))
+        put(item, "unpaid_price", json_integer(unpaid_cost(obj, COST_CONTENTS)));
     if (is_worn(obj))
         put(item, "equipped", json_string(obj == uwep ? "wielded"
             : obj == uswapwep ? "alternate" : obj == uquiver ? "quiver"

@@ -120,6 +120,14 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 
 菜单 ID 只在本次请求有效。过期或非法回答不会恢复引擎执行。已发生的代价由 NetHack 保留，例如使用需方向的魔杖，在询问方向前可能已经消耗一次充能。无需方向的魔杖会丢弃多余参数。许愿取消仍遵循原版许愿规则。回答后仍有可能出现下一个请求。遇到无法表示的单字符选择时，服务会尝试取消并报告 `unsupported_prompt`。
 
+## 购物与欠款
+
+用 `act({"action":"showgold"})` 查询角色知道的财务情况，不耗回合。仅这次返回的 `finances` 含钱包金币 `wallet`、已知藏在容器中的金币 `known_stashed`，以及当前楼层有欠款或余额的商店 `accounts`。每条账目给出 `debt`、`credit` 和是否位于该店内的 `current`。幻觉期间省略 `shopkeeper` 姓名。
+
+1. 拾取商品后，在 `inventory_changes.items` 中找带 `unpaid:true` 的商品。`unpaid_price` 是背包显示的当前整堆报价，容器报价可能包含其内未付款的商品。
+2. 用 `act({"action":"pay"})` 付款。引擎可能先扣除魔杖使用费等欠款，再询问要买哪些商品。取消后可再次用 `showgold` 核对余额。
+3. 付款菜单中，`price` 是该行的总价。`used_up:true` 表示这部分已经消耗。未消耗且在当前背包中的物品提供 `item_id`。按 `option_id` 选择整行付款，不传 `count`。同一堆物品的已消耗部分和剩余部分可能分别列出。
+
 ## 存档与退出
 
 - `save_game({})` 保存当前槽位并等待游戏进程退出。`list_saves({})` 列出存档。`load_game({"slot":"demo"})` 在新进程里恢复，成功后按原版规则消耗存档。再次断开前要重新保存。断开连接不会代为存档。

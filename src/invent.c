@@ -4604,6 +4604,9 @@ doprgold(void)
        person, but you have no such preternatural gold-sense. */
     long hmoney = hidden_gold(FALSE);
 
+#ifdef NH_AGENT
+    agent_finances(umoney, hmoney);
+#endif
     if (flags.verbose) {
         char buf[BUFSZ];
 

@@ -5,7 +5,7 @@
 
 extern int nhmain(int, char **);
 static FILE *replies;
-static json_t *config, *command, *messages, *last_state, *detections;
+static json_t *config, *command, *messages, *last_state, *detections, *finances;
 static const char *failure;
 
 const char *
@@ -73,6 +73,26 @@ agent_unsupported_prompt(const char *prompt)
     agent_message(prompt);
 }
 
+/* Only record amounts from #showgold. Avoid scanning undiscovered shops
+   or containers while constructing a normal player observation. */
+void
+agent_finances(long wallet, long stashed)
+{
+    json_decref(finances);
+    finances = json_pack("{s:I,s:I,s:[]}", "wallet", (json_int_t) wallet,
+                         "known_stashed", (json_int_t) stashed, "accounts");
+}
+
+void
+agent_shop_account(const char *name, long credit, long debt, boolean current)
+{
+    json_t *account = json_pack("{s:I,s:I,s:b}", "credit", (json_int_t) credit,
+                                "debt", (json_int_t) debt, "current", current);
+    if (name)
+        put(account, "shopkeeper", json_string(name));
+    json_array_append_new(field(finances, "accounts"), account);
+}
+
 /* result owns pending and summary. Save and end callbacks run after
  * teardown has started, so must not touch the map or inventory there. */
 static void
@@ -84,6 +104,10 @@ report(const char *status, json_t *pending, json_t *summary)
     if (detections) {
         put(result, "detections", detections);
         detections = NULL;
+    }
+    if (finances) {
+        put(result, "finances", finances);
+        finances = NULL;
     }
     if (failure) {
         put(result, "error", json_string(failure));

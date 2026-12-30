@@ -4,6 +4,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 /*
  * FIXME:
@@ -1041,6 +1044,11 @@ shopper_financial_report(void)
                 You("owe %s %ld %s.", shkname(shkp), amt, currency(amt));
             else if (shkp == this_shkp)
                 You("don't owe any gold here.");
+#ifdef NH_AGENT
+            if (amt || eshkp->credit)
+                agent_shop_account(Hallucination ? NULL : shkname(shkp),
+                                   eshkp->credit, amt, shkp == this_shkp);
+#endif
         }
 }
 
@@ -1751,6 +1759,9 @@ menu_pick_pay_items(
         map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
         add_menu(win, &tmpglyphinfo, &any, 0, 0, ATR_NONE, NO_COLOR, buf,
                  MENU_ITEMFLAGS_NONE);
+#ifdef NH_AGENT
+        agent_menu_bill(win, otmp, amt, ibill[i].usedup <= PartlyUsedUp);
+#endif
     }
 
     end_menu(win, "Pay for which items?");

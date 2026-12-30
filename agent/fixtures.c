@@ -70,6 +70,51 @@ give(int type, int charges)
     return addinv(obj);
 }
 
+/* Picking up the merchandise must create the bill through the same
+   path as in a generated shop. */
+static void
+make_shop(boolean potions)
+{
+    struct monst *shk;
+    struct eshk *shop;
+    struct obj *goods;
+    coordxy x, y;
+
+    make_room(FALSE);
+    for (x = CX - 5; x <= CX + 15; ++x)
+        for (y = CY - 3; y <= CY + 3; ++y)
+            levl[x][y].roomno = ROOMOFFSET;
+    svl.level.flags.has_shop = 1;
+    svr.rooms[0].rtype = potions ? POTIONSHOP : WANDSHOP;
+    shk = makemon(&mons[PM_SHOPKEEPER], CX - 5, CY, MM_ESHK | MM_NOMSG);
+    if (!shk)
+        agent_fatal("fixture_shopkeeper_failed");
+    svr.rooms[0].resident = shk;
+    shk->isshk = shk->mpeaceful = 1;
+    shk->msleeping = 0;
+    shop = ESHK(shk);
+    shop->shoproom = ROOMOFFSET;
+    shop->shoptype = svr.rooms[0].rtype;
+    shop->shoplevel = u.uz;
+    shop->shk.x = shk->mx;
+    shop->shk.y = shk->my;
+    shop->shd.x = CX - 6;
+    shop->shd.y = CY;
+    Strcpy(shop->shknam, "Ilya");
+    check_special_room(FALSE);
+    /* Water is always clear, so drinking one cannot release a random
+       occupant from a milky or smoky bottle during the billing test. */
+    goods = mksobj(potions ? POT_WATER : WAN_SLEEP, FALSE, FALSE);
+    if (potions) {
+        goods->quan = 2;
+        goods->owt = weight(goods);
+    } else {
+        goods->spe = 3;
+    }
+    place_object(goods, CX, CY);
+    docrt();
+}
+
 static void
 ascension(void)
 {
@@ -133,6 +178,19 @@ agent_fixture(const char *name)
     } else if (!strcmp(name, "burden")) {
         make_room(FALSE);
         give(BOULDER, 0);
+    } else if (!strcmp(name, "shop") || !strcmp(name, "potion_shop")) {
+        make_shop(!strcmp(name, "potion_shop"));
+    } else if (!strcmp(name, "backfire")) {
+        make_room(FALSE);
+        curse(give(WAN_SLEEP, 1));
+        /* First rn2(WAND_BACKFIRE_CHANCE) rolls zero. Keep the original
+           damage, object consumption and turn accounting in dozap(). */
+        init_isaac64(167UL, rn2);
+    } else if (!strcmp(name, "empty_wand")) {
+        make_room(FALSE);
+        give(WAN_SLEEP, 0);
+        /* No exceptional last charge on this attempt. */
+        init_isaac64(1UL, rn2);
     } else if (!strcmp(name, "door") || !strcmp(name, "sense")
                || !strcmp(name, "discovery") || !strcmp(name, "covered")
                || !strcmp(name, "invisible")
@@ -185,6 +243,7 @@ json_t *
 agent_test_state(void)
 {
     struct obj *obj;
+    struct monst *shk = *u.ushops ? shop_keeper(*u.ushops) : NULL;
     json_t *wands = json_array();
 
     for (obj = gi.invent; obj; obj = obj->nobj)
@@ -192,6 +251,7 @@ agent_test_state(void)
             json_array_append_new(wands, json_pack("{s:I,s:s,s:i}",
                 "item_id", (json_int_t) obj->o_id, "type",
                 OBJ_NAME(objects[obj->otyp]), "charges", (int) obj->spe));
-    return json_pack("{s:o}", "wands", wands);
+    return json_pack("{s:o,s:I}", "wands", wands, "usage_debt",
+                     (json_int_t) (shk ? ESHK(shk)->debit : 0L));
 }
 #endif

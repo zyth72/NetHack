@@ -31,6 +31,7 @@ uv pip install --python build/venv/bin/python -r agent/requirements-test.txt
 
 ```bash
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_wand_mcp agent/tests/test_engine.py::test_exact_wand_and_lazy_direction
+build/venv/bin/python -m pytest -qs agent/tests/test_engine.py::test_wand_failure_consumes_turn_but_not_direction agent/tests/test_engine.py::test_unpaid_wand_usage_and_payment agent/tests/test_mcp.py::test_shop_mcp
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_map_deltas_mcp agent/tests/test_mcp.py::test_door_mcp
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_restart_then_die agent/tests/test_mcp.py::test_quit_mcp agent/tests/test_mcp.py::test_ascension_mcp
 build/venv/bin/python -m pytest -q agent/tests/test_watch.py
@@ -40,8 +41,10 @@ build/venv/bin/python -m pytest -q agent/tests/test_watch.py
 
 | 范围 | 测试依据 |
 | --- | --- |
-| 真实 MCP | [test_mcp.py](tests/test_mcp.py) 使用官方 SDK 的 `stdio_client` 和 `ClientSession`，初始化、列工具并调用工具。核对 `structuredContent`、文本 JSON 和错误标志。4 项使用正式版，开门与飞升两项使用受控开局。 |
+| 真实 MCP | [test_mcp.py](tests/test_mcp.py) 使用官方 SDK 的 `stdio_client` 和 `ClientSession`，初始化、列工具并调用工具。核对 `structuredContent`、文本 JSON 和错误标志。4 项使用正式版，开门、购物与飞升使用受控开局。 |
 | 魔杖 | 治疗师通过 `new_game → observe → act` 按背包实例 ID 向东使用睡眠杖。[test_engine.py](tests/test_engine.py) 另由测试引擎直接读取各杖的 `spe`，核对同类两根杖、错误类型、无效 ID、已丢弃或装袋、超负重、无需方向、取消与许愿。 |
+| 空杖与反噬 | 测试版用固定的游戏随机种子触发空杖未能挤出最后一次充能、诅咒魔杖爆炸两种情形。核对回合、生命、物品消失及另一根同类杖的充能。随后使用另一根杖，必须重新询问方向。 |
+| 商店 | 在测试商店从地面拾取第二根睡眠杖，按 ID 使用。对比背包报价、引擎内的使用费、`showgold` 欠款和付款前后的钱包。取消商品选择后使用费仍已缴纳。MCP 另测两瓶水喝掉一瓶后，按 `used_up` 和 `item_id` 区分同名账单，拒绝指定部分数量，最终全额结清。 |
 | 原生交互 | 测试 13 个职业，覆盖行走、寻路、战斗、穿脱、选择左右手戴戒指、进食、施法、发射、刻字、祈祷确认、堆叠拆分和合并、上下楼、重复行动、拒绝过期回答。 |
 | 地图与感知 | 按 `reset → forgotten → cells` 重建本层地图，与 `observe` 逐格比对。验证开关门、看见和失去目标、发现暗门和陷阱、物品盖住已知陷阱或楼梯、隐形、拟态、幻觉、心灵感应、预警与短暂探测。 |
 | 持续游玩 | 保存后等引擎退出，关闭整个 MCP 服务，启动新服务恢复同一角色。核对楼层、位置、生命、回合、背包和法术，恢复后继续行动。每个决策点都核对地图增量、脚下、邻格与两份怪物列表，直到自然死亡。另测主动退出和飞升。 |
@@ -82,4 +85,4 @@ MCP controlled ascension {'outcome': 'ascended', 'reason': 'ascended', 'name': '
 
 - 自然死亡测试在普通随机局恢复后先等待两回合，再从邻格信息选择行动，最多探索 40 步，之后反复等待直至死亡。它验证无人值守的操作、存档与结算流程，未评测求生策略。
 - 飞升测试在测试引擎中准备真正的护符，将角色放到星界同阵营高坛。客户端用 `offer` 交出护符，经原版献祭和结算逻辑得到 `ascended`。尚未从普通随机开局走完全程飞升。
-- 已验证公开动作的入口和表中列出的场景。未穷尽所有神器、商店账单与欠费、诅咒反噬、特殊变形、分支谜题及组合提示。无法表达的单字符询问会尝试取消并报告 `unsupported_prompt`。
+- 已验证公开动作的入口和表中列出的场景。未穷尽所有神器、多商店与容器账单、特殊变形、分支谜题及组合提示。无法表达的单字符询问会尝试取消并报告 `unsupported_prompt`。

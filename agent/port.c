@@ -139,6 +139,21 @@ agent_menu_object(winid w, struct obj *obj)
     }
 }
 
+/* Payment menu identifiers are bill indices, not object pointers. Each
+   row must be paid in full, even if it represents a whole stack. */
+void
+agent_menu_bill(winid w, struct obj *obj, long price, boolean used_up)
+{
+    json_t *options = windows[w].options;
+    json_t *entry = json_array_get(options, json_array_size(options) - 1);
+    if (entry) {
+        put(entry, "price", json_integer(price));
+        put(entry, "used_up", json_boolean(used_up));
+        if (!used_up && obj->where == OBJ_INVENT)
+            put(entry, "item_id", json_integer(obj->o_id));
+    }
+}
+
 static int
 menu_select(winid w, int how, menu_item **items)
 {
