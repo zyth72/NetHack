@@ -14,6 +14,12 @@ import unicodedata
 
 from .engine import state_home
 
+BRANCHES = {
+    "The Dungeons of Doom": "地牢", "The Gnomish Mines": "侏儒矿坑",
+    "Sokoban": "推箱子", "The Quest": "职业任务", "Gehennom": "地狱",
+    "Fort Ludios": "卢迪奥斯堡", "Vlad's Tower": "弗拉德之塔",
+    "The Elemental Planes": "元素位面", "The Tutorial": "教程",
+}
 TILES = {
     "floor": ("·", 90), "wall": ("#", 37), "corridor": ("=", 36),
     "closed door": ("+", 93), "open door": ("/", 33), "doorway": ("/", 33),
@@ -163,7 +169,8 @@ class Board:
             add(f"HP {player['hp']}/{player['max_hp']}   MP {player['energy']}/{player['max_energy']}"
                 f"   AC {player['armor_class']}   Lv {player['experience_level']}",
                 91 if player["hp"] * 3 <= player["max_hp"] else None)
-            add(f"地牢 {scene['level']['depth']}   ({x},{y})   {player['hunger']}  "
+            branch = scene["level"].get("branch", "地牢")
+            add(f"{BRANCHES.get(branch, branch)} {scene['level']['depth']}   ({x},{y})   {player['hunger']}  "
                 + " ".join(player["conditions"]))
         roomy = rows >= 32
         if self.captions:

@@ -206,9 +206,10 @@ def test_board_forgets_cells_and_creatures():
     assert set(board.cells) == {(3, 4)}
     frame = board.render(50, 44)
     assert "kitten" not in frame and "fox" not in frame and "检查门口。" in frame
-    board.apply(dict(second, level={"depth": 2},
+    board.apply(dict(second, level={"branch": "The Gnomish Mines", "depth": 5},
                      map_changes={"reset": True, "forgotten": [], "cells": []}))
     assert not board.cells
+    assert "侏儒矿坑 5" in board.render(50, 44)
     board.apply(dict(first, action="new_game"))
     assert not board.captions and len(board.actions) == 1
 
