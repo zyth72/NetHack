@@ -954,6 +954,10 @@ savemonchn(NHFILE *nhfp, struct monst *mtmp)
                 saveobjchn(nhfp, &mtmp->minvent);
         }
         if (release_data(nhfp)) {
+            /* Final teardown releases a level without writing it.  The
+             * normal save path above already handles monster inventories. */
+            if (!update_file(nhfp) && mtmp->minvent)
+                saveobjchn(nhfp, &mtmp->minvent);
             if (mtmp == svc.context.polearm.hitmon) {
                 svc.context.polearm.m_id = mtmp->m_id;
                 svc.context.polearm.hitmon = NULL;
