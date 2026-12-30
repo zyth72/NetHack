@@ -220,6 +220,11 @@ ask_choice(const char *query, const char *choices, char def)
         agent_unsupported_prompt(query);
         return '\033';
     }
+    /* Newer done2() treats 'q' as quitting without the end-of-game
+       display. Only an explicit yes may abandon the game over MCP.
+       Keep 'q' as the cancellation path for ordinary multi-item prompts. */
+    if (!strcmp(choices, ynqchars) && !strcmp(agent_current_action(), "quit"))
+        choices = ynchars;
     result = strchr(choices, 'q') ? 'q' : strchr(choices, 'n') ? 'n' : '\0';
     options = json_array();
     for (p = choices; *p && *p != '\033'; ++p)

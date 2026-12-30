@@ -159,8 +159,13 @@ def test_quit_mcp(tmp_path):
             await call("new_game")
             request = (await call("pray"))["pending"]
             await call("cancel", request_id=request["request_id"])
+            first = await call("quit")
+            prompt = first["pending"]
+            assert set(prompt["options"]) == {"yes", "no"}
+            cancelled = await call("cancel", request_id=prompt["request_id"])
+            assert cancelled["status"] == "ready" and cancelled["turn"] == first["turn"]
             quit_request = (await call("quit"))["pending"]
-            stale = await call("answer", request_id=request["request_id"], choice="yes",
+            stale = await call("answer", request_id=prompt["request_id"], choice="yes",
                                error="stale_request")
             assert stale["pending"] == quit_request
             result = await call("act", action="answer", request_id=quit_request["request_id"],

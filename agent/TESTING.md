@@ -4,12 +4,12 @@
 
 ## 从干净检出复现
 
-在包含本地 `agent-runtime` 分支的仓库根目录运行。新检出使用独立的编译目录、Python 环境和存档。常规 Linux 环境只需安装一次系统依赖。
+在已切换到待测分支的仓库根目录运行。新检出使用独立的编译目录、Python 环境和存档。常规 Linux 环境只需安装一次系统依赖。
 
 ```bash
 sudo apt-get install build-essential git python3-venv libjansson-dev zlib1g-dev
-checkout="build/clean-$(git rev-parse --short agent-runtime)"
-git clone --local --branch agent-runtime . "$checkout"
+checkout="build/clean-$(git rev-parse --short HEAD)"
+git clone --local --branch "$(git branch --show-current)" . "$checkout"
 cd "$checkout"
 git rev-parse HEAD
 agent/build.sh
@@ -135,9 +135,13 @@ cat build/{agent,agent-test}/src/nethack.log
 
 第 1707 回合请求付款，第 1708 回合一次菜单回答买下 1 瓶药水、3 张卷轴和 1 个奶油派，共 488 金币。随后在店门迎击蜂群，升到 6 级，使用卷轴并通过技能菜单提升刀术。到第 1763 回合，原版消息确认角色击杀了 7 只杀人蜂。
 
-实况在第 2,015 回合按要求暂停并存档，客户端正常关闭。Iris 位于侏儒矿坑深度 7 的 `[65,2]`，等级 6，生命 6/59。共记录 1,406 个事件、481 条公开解说。最后一次保存返回 `saved`，存档通过 `gzip -t` 完整性检查。此局保留待续，死亡、主动退出和受控飞升结算由独立测试验证。
+实况在第 2,015 回合暂停并存档，客户端正常关闭。Iris 位于侏儒矿坑深度 7 的 `[65,2]`，等级 6，生命 6/59。恢复后脱离绳索魔像，在第 2,182 回合再次存档并关闭客户端。此时位于侏儒矿坑深度 5 的 `[47,11]`，生命 52/59，累计记录 1,474 个事件。最后一次保存返回 `saved`，存档通过 `gzip -t` 完整性检查。此局保留待续，死亡、主动退出和受控飞升结算由独立测试验证。
 
 自动测试不依赖上述实况记录。故障测试故意把临时目录内的 `watch.jsonl` 建成目录，使用 `-s` 时会看到预期的 `NetHack spectator output failed`。测试核对引擎仍能行动，故障解除后发出完整地图。
+
+## 主分支合并验证
+
+在 `NetHack-5.0` 的 `50f3df43b` 上试合并时，`test_action_entry[quit]` 发现取消退出会直接结束游戏。该分支的 `done2()` 新增了跳过结算显示并退出的选项。MCP 只向客户端提供确认和拒绝，取消等同拒绝。扩展后的 `test_quit_mcp` 验证取消不耗回合、旧确认不能结束新请求、明确确认后正常结算。修复后开发分支和合并结果分别通过 133 项测试，耗时 15.26 秒和 17.64 秒。
 
 ## 验证边界
 
