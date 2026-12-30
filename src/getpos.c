@@ -3,6 +3,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 extern const char what_is_a_location[]; /* from pager.c */
 
@@ -810,6 +813,13 @@ getpos(coord *ccp, boolean force, const char *goal)
     int dx, dy;
     boolean rushrun = FALSE;
 
+#ifdef NH_AGENT
+    if (!cmdq_peek(CQ_CANNED)) {
+        result = agent_position(ccp, goal);
+        getpos_sethilite(NULL, NULL);
+        return result;
+    }
+#endif
     /* temporary? if we have a queued direction, return the adjacent spot
        in that direction */
     if (!gi.in_doagain) {

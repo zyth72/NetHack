@@ -6,6 +6,9 @@
 #define NEED_VARARGS /* comment line for pre-compiled headers */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 #ifndef NO_SIGNAL
 #include <signal.h>
 #endif
@@ -1585,6 +1588,9 @@ really_done(int how)
      */
     if (have_windows && !iflags.toptenwin)
         exit_nhwindows((char *) 0), have_windows = FALSE;
+#ifdef NH_AGENT
+    agent_finished(how);
+#endif
     topten(how, endtime);
     if (have_windows)
         exit_nhwindows((char *) 0);

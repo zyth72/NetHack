@@ -1,0 +1,34 @@
+# Headless Linux executable. Uses the same source, makedefs, data, and
+# bundled Lua as the Unix game. No installation or tty libraries required.
+#-PRE
+CFLAGS = -g -O1 -I../include -I../nhlua/lua/src -I../agent \
+         -DNH_AGENT -DLIBNH -DSHIM_GRAPHICS -DNOTTYGRAPHICS \
+         -DAVOID_WIN_IOCTL -DNOSHELL -DNOSUSPEND -DNOMAIL \
+         -DNOCRASHREPORT -DNOPANICTRACE -DDLB -DZLIB_COMP \
+         $(AGENT_CFLAGS)
+SYSCFLAGS = -DLUA_USE_POSIX
+LINK = $(CC)
+SYSSRC = ../sys/libnh/libnhmain.c ../sys/share/ioctl.c ../sys/share/unixtty.c \
+         ../sys/unix/unixunix.c ../sys/unix/unixres.c
+SYSOBJ = libnhmain.o ioctl.o unixtty.o unixunix.o unixres.o
+WINSRC = $(WINSHIMSRC)
+WINOBJ = $(WINSHIMOBJ)
+WINLIB = -ljansson -lz
+HINTOBJ = agent.o port.o observe.o fixtures.o
+
+#-POST
+ifdef MAKEFILE_SRC
+libnhmain.o: ../sys/libnh/libnhmain.c $(HACK_H)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(HINTOBJ): %.o: ../agent/%.c $(HACK_H) ../agent/agent.h ../agent/bridge.h
+	$(CC) $(CFLAGS) -Wall -Wextra -c -o $@ $<
+
+agent.o: ../agent/commands.inc
+cmd.o detect.o end.o getpos.o insight.o invent.o pickup.o save.o shk.o spell.o zap.o: ../agent/agent.h
+endif
+
+ifdef MAKEFILE_TOP
+.PHONY: agent
+agent: $(LUALIB) $(GAME) $(VARDATD) dlb
+endif

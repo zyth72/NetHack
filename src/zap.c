@@ -4,6 +4,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 /* Disintegration rays have special treatment; corpses are never left.
  * But the routine which calculates the damage is separate from the routine
@@ -6385,10 +6388,14 @@ makewish(void)
         Strcat(promptbuf, " (enter 'help' for assistance)");
     Strcat(promptbuf, "?");
 
+#ifdef NH_AGENT
+    agent_wish(promptbuf, buf);
+#else
     if (iflags.menu_requested && wish_history[0] && (tries == 0))
         wish_history_menu(buf);
     else
         getlin(promptbuf, buf);
+#endif
 
     if (iflags.term_gone) {
         if (!iflags.debug_fuzzer)

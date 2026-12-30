@@ -3,6 +3,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 /* spellmenu arguments; 0..n-1 used as svs.spl_book[] index when swapping */
 #define SPELLMENU_DUMP (-3)
@@ -752,6 +755,9 @@ getspell(int *spell_no)
         }
     }
 
+#ifdef NH_AGENT
+    return agent_spell(spell_no, nspells);
+#endif
     if (flags.menu_style == MENU_TRADITIONAL) {
         /* if we get here, we know there is at least 1 known spell */
         if (nspells == 1)
@@ -2352,6 +2358,17 @@ spellretention(int idx, char * outbuf)
     }
     return outbuf;
 }
+
+#ifdef NH_AGENT
+/* Expose exactly the estimates printed by the normal spell menu. */
+const char *
+agent_spell_details(int idx, int *fail, char *retention)
+{
+    *fail = 100 - percent_success(idx);
+    spellretention(idx, retention);
+    return spelltypemnemonic(spell_skilltype(spellid(idx)));
+}
+#endif
 
 /* Learn a spell during creation of the initial inventory */
 void

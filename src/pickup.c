@@ -8,6 +8,9 @@
  */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 #define CONTAINED_SYM '>' /* from invent.c */
 
@@ -1168,6 +1171,9 @@ query_objlist(const char *qstr,        /* query string */
                          (puzzling_count) ? doname_with_price_and_cgender(curr)
                                           : doname_with_price(curr),
                          MENU_ITEMFLAGS_NONE);
+#ifdef NH_AGENT
+                agent_menu_object(win, curr);
+#endif
                 first = FALSE;
             }
         }

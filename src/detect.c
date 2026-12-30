@@ -9,6 +9,9 @@
  */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 #include "artifact.h"
 
 #ifndef FOUND_FLASH_COUNT
@@ -1297,7 +1300,11 @@ use_crystal_ball(struct obj **optr)
     /* read a single character */
     if (flags.verbose)
         You("may look for an object, monster, or special map symbol.");
+#ifdef NH_AGENT
+    ch = agent_crystal_target();
+#else
     ch = yn_function("What do you look for?", (char *) 0, '\0', TRUE);
+#endif
     /* Don't filter out ' ' here; it has a use */
     if ((ch != def_monsyms[S_GHOST].sym) && strchr(quitchars, ch)) {
         if (flags.verbose)
@@ -2294,6 +2301,19 @@ reveal_terrain_getglyph(
 }
 
 #undef glyph_is_gascloud
+
+#ifdef NH_AGENT
+/* Use the same layers as #terrain, limited to the current field of view.
+ * Do not expose TER_FULL or consult live terrain outside the hero's sight. */
+int
+agent_terrain_glyph(coordxy x, coordxy y, boolean with_traps)
+{
+    if (!cansee(x, y) || Hallucination || Stunned || Confusion || u.uswallow)
+        return NO_GLYPH;
+    return reveal_terrain_getglyph(x, y, FALSE, GLYPH_UNEXPLORED,
+                                   with_traps ? TER_MAP | TER_TRP : TER_MAP);
+}
+#endif
 
 #ifdef DUMPLOG
 void

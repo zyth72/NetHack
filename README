@@ -1,5 +1,8 @@
          NetHack 5.0.1 -- General information
 
+This fork also provides an optional Linux MCP server for AI clients.
+See agent/README.md for setup and agent/COMMANDS.md for supported actions.
+
 NetHack 5.0 is an enhancement to the dungeon exploration game NetHack,
 which is a distant descendent of Rogue and Hack, and a direct descendent
 of NetHack 3.6.
