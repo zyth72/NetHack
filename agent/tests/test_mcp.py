@@ -51,13 +51,19 @@ async def explore(call, result, attempts):
 
 
 @asynccontextmanager
-async def client(home, scenario=None):
+async def client(home, scenario=None, *, live=False):
     args = ["-m", "agent.server"] if not scenario else ["-m", "agent.tests.scenario", scenario]
+    if live:
+        args.append("--live")
     params = StdioServerParameters(command=sys.executable, args=args,
                                   env={"NETHACK_AGENT_HOME": str(home)}, cwd=ROOT)
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
         await session.initialize()
-        names = {t.name for t in (await session.list_tools()).tools}
+        tools = (await session.list_tools()).tools
+        names = {t.name for t in tools}
+        for tool in tools:
+            has_caption = "decision" in tool.inputSchema["properties"]
+            assert has_caption == (live and tool.name not in ("observe", "inspect", "list_actions", "list_saves"))
         assert {"new_game", "observe", "inspect", "act", "save_game", "load_game",
                 "answer", "cancel", "move", "attack", "pray", "chat", "zap"} <= names
         assert {k for k, a in ACTIONS.items() if a.tool} <= names

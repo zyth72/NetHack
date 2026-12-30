@@ -1,5 +1,6 @@
 """Run from the repository root with python -m agent.server."""
 
+import argparse
 import json
 from uuid import uuid4
 
@@ -10,8 +11,9 @@ from mcp.types import CallToolResult, TextContent
 
 from . import view
 from .actions import ACTIONS, GROUPS
+from .broadcast import Broadcast
 from .engine import Engine, EngineError
-from .schema import SCHEMAS, TOOLS, valid_answer
+from .schema import DECISION, READ_ONLY, SCHEMAS, TOOLS, advertised_tools, valid_answer
 
 
 def native_numbers(value):
@@ -120,7 +122,7 @@ class Game:
         return response
 
 
-async def serve(engine):
+async def serve(engine, live=False):
     server = Server("nethack", instructions=(
         "Start with new_game or load_game. Use list_actions for act. "
         "Each decision includes here, adjacent, visible_monsters and sensed_monsters. "
@@ -130,18 +132,33 @@ async def serve(engine):
         "then replace whole cells by position. For inventory_changes delete removed_ids, "
         "then replace items by item_id. Use observe to resync without spending a turn. "
         "When pending, answer or cancel using the latest request_id. When ended, read result. "
-        "Save explicitly before disconnecting."))
+        "Save explicitly before disconnecting."
+        + (" For important moves add a short public decision caption for spectators." if live else "")))
     game = Game(engine)
+    stream = Broadcast(engine.home) if live else None
     lock = anyio.Lock()
 
     @server.list_tools()
     async def list_tools():
-        return list(TOOLS.values())
+        return list(advertised_tools(live))
+
+    def dispatch(name, arguments):
+        inputs = arguments
+        if live and name not in READ_ONLY and "decision" in arguments:
+            inputs = arguments.copy()
+            caption = inputs.pop("decision")
+            if (not isinstance(caption, str) or not caption.strip() or not caption.isprintable()
+                    or len(caption) > DECISION["maxLength"]):
+                return {**game.context(), "error": "invalid_arguments", "detail": "Invalid decision caption"}
+        data = game.call(name, inputs)
+        if stream:
+            stream.publish(name, arguments, data, game.state)
+        return data
 
     @server.call_tool(validate_input=False)
     async def call_tool(name, arguments):
         async with lock:
-            data = await anyio.to_thread.run_sync(game.call, name, arguments)
+            data = await anyio.to_thread.run_sync(dispatch, name, arguments)
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(data, separators=(",", ":")))],
             structuredContent=data, isError="error" in data)
@@ -154,4 +171,6 @@ async def serve(engine):
 
 
 if __name__ == "__main__":
-    anyio.run(serve, Engine())
+    parser = argparse.ArgumentParser(description="NetHack MCP server")
+    parser.add_argument("--live", action="store_true", help="Enable local terminal spectators")
+    anyio.run(serve, Engine(), parser.parse_args().live)

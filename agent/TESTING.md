@@ -27,12 +27,13 @@ uv venv --python /usr/bin/python3 build/venv
 uv pip install --python build/venv/bin/python -r agent/requirements-test.txt
 ```
 
-单独运行首个里程碑、地图反馈或整局测试时，可选用下列命令。无需手动启动服务，也不需要终端。
+单独运行首个里程碑、地图反馈、整局或观战测试时，可选用下列命令。无需手动启动服务，也不需要终端。
 
 ```bash
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_wand_mcp agent/tests/test_engine.py::test_exact_wand_and_lazy_direction
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_map_deltas_mcp agent/tests/test_mcp.py::test_door_mcp
 build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_restart_then_die agent/tests/test_mcp.py::test_quit_mcp agent/tests/test_mcp.py::test_ascension_mcp
+build/venv/bin/python -m pytest -q agent/tests/test_watch.py
 ```
 
 ## 如何判断通过
@@ -45,6 +46,7 @@ build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_restart_then_d
 | 地图与感知 | 按 `reset → forgotten → cells` 重建本层地图，与 `observe` 逐格比对。验证开关门、看见和失去目标、发现暗门和陷阱、物品盖住已知陷阱或楼梯、隐形、拟态、幻觉、心灵感应、预警与短暂探测。 |
 | 持续游玩 | 保存后等引擎退出，关闭整个 MCP 服务，启动新服务恢复同一角色。核对楼层、位置、生命、回合、背包和法术，恢复后继续行动。每个决策点都核对地图增量、脚下、邻格与两份怪物列表，直到自然死亡。另测主动退出和飞升。 |
 | 命令覆盖 | [test_catalog.py](tests/test_catalog.py) 校验生成的清单和正式二进制的 `--commands` 输出。逐一调用全部 67 个动作，验证能到达下一次决策。原版拒绝不适用的操作也属于合法结果。 |
+| 直播与解说 | [test_watch.py](tests/test_watch.py) 用独立槽位和真实 MCP 服务验证默认关闭、动作附带解说、过期回答、存档重启后续播、主动退出和同槽新局。按直播事件重建地图，与 `observe` 逐格核对。另测临时写入失败后重新同步、半行、文件替换、控制字符、窄屏显示和命令行回放。 |
 | 隔离 | `NH_AGENT_TESTS` 只在测试构建中启用。[fixtures.c](fixtures.c) 准备局面，诊断信息保留在测试进程。MCP 不接受测试场景参数，不暴露隐藏充能。键盘或鼠标输入回调一经调用就会使测试失败。 |
 
 ## 实测环境与输出
@@ -67,6 +69,12 @@ MCP controlled ascension {'outcome': 'ascended', 'reason': 'ascended', 'name': '
 睡眠射线可能反弹使角色沉睡，原版引擎会一直推进到下一次决策或死亡。实测有一局耗时 91 回合。在受控空房间里，向东用杖消耗一次充能并经过一回合。开门测试从 `adjacent` 选中门，根据返回的 `visible_monsters` 发现距离两格的敌对豺狼，向目标移动一步再近战。
 
 增强后的存档续玩流程另跑 15 局，累计核对 1,976 个决策点，均到达自然死亡并取得结算。用 GCC AddressSanitizer 和 UndefinedBehaviorSanitizer 跑过引擎与命令清单的 107 项测试，未见相关诊断，未检查内存泄漏。普通 Linux `linux-minimal` 终端版本也已编译链接通过。
+
+## 直播验证
+
+用 `agent/serve.sh --live` 启动实际游戏后，在 50 列 × 44 行的只读 tmux 终端观察。第 32 和 180 回合分别存档、关闭 MCP 客户端并恢复原局。第 180 回合起，客户端在关键操作上附带 `decision`。第 182 回合的东向攻击、对应解说和击杀消息同时显示。将同一局前 207 个事件分别按 50×44、80×24、37×30 和 44×40 渲染，逐帧检查尺寸与角色标记，均未越界。
+
+自动测试不依赖上述实况记录。故障测试故意把临时目录内的 `watch.jsonl` 建成目录，使用 `-s` 时会看到预期的 `NetHack spectator output failed`。测试核对引擎仍能行动，故障解除后发出完整地图。
 
 ## 验证边界
 

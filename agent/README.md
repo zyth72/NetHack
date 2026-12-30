@@ -126,8 +126,47 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 - 槽位默认 `default`，可用 1 到 32 个英文字母、数字、下划线或短横线。默认存放在 `$XDG_STATE_HOME/nethack-agent`，未设置时为 `~/.local/state/nethack-agent`。设置 `NETHACK_AGENT_HOME` 可覆盖。一个槽位不能由两个进程同时使用，开新局不会覆盖已有存档。
 - `quit({})` 会触发确认。死亡、主动退出、逃离和飞升分别对应 `result.outcome` 的 `died`、`quit`、`escaped` 和 `ascended`。结算含原因、回合、得分、金币、等级和深度，进程结束后仍可用 `observe` 读取，直到开始另一局或关闭服务。
 
+## 本地直播与决策回放
+
+直播默认关闭。让 MCP 客户端启动 `agent/serve.sh --live`。如果使用上面的配置，在 `command` 同一级加上 `"args": ["--live"]`。下例假设客户端用 `new_game({"slot":"demo","name":"Iris"})` 开局。另开一个终端，从仓库根目录运行任意一条命令。
+
+| 命令 | 用途 |
+| --- | --- |
+| `agent/watch.sh demo` | 接入最新画面并跟随游戏，可提前启动等待开局。用 Ctrl+C 离开，游戏继续。 |
+| `agent/watch.sh demo --once` | 输出当前画面并退出。 |
+| `agent/watch.sh demo --decisions` | 按回合列出玩家主动提供的解说和对应动作。可加 `--from-turn 180`。 |
+| `agent/watch.sh demo --replay --delay 0.3` | 从开局回放，每个决策点停留 0.3 秒。加 `--from-turn 180` 可跳过前面的画面，地图仍从头重建。 |
+
+开播后，独立动作、`act`、回答、取消、开局、保存和恢复工具都接受可选的 `decision`。玩家模型可以在探索方向变化、遇敌或处理装备时，写一句基于角色已知信息的公开说明。普通移动可以省略。下例假定 ID 74 是本局已知的睡眠魔杖。
+
+```json
+{
+  "action": "zap",
+  "item_id": 74,
+  "direction": [1, 0],
+  "decision": "东边三格有敌人，先用睡眠杖让它停下来。"
+}
+```
+
+`decision` 限 1 到 100 个可打印字符，不能全为空格。服务在调用引擎前移除这个字段，解说本身不消耗回合。观众看到的是玩家为这次行动提交的说明和引擎执行后的回合号。后续动作省略解说时，画面保留上一条并标注原回合。游戏消息独立显示，可据此核对动作是否奏效。未开启直播时，工具保留原有参数。
+
+观战程序使用 Python 标准库，只读取本机记录。它根据公开的 `map_changes` 重建地图，按最新观察替换怪物列表。`@` 为角色，`p` 为宠物，`!` 为敌对生物，`o` 为友善生物，`?` 为感知目标、未知关系或预警标记。`+` 为关着的门，`/` 为门口，`*` 为物品，`^` 为陷阱，`<` 和 `>` 分别代表上下楼梯。昏暗格子来自角色记忆。小屏幕优先展示角色周围的地图和最近的生物。可设置 `NO_COLOR=1` 关闭颜色。结算时地图停在最后一次观察。
+
+若希望用 tmux 保留一个只读观战窗口，在仓库根目录创建一次，再从目标终端加入。退出观战时先按 Ctrl+B 再按 D。
+
+```bash
+tmux -L nhlive new-session -d -s nethack 'exec agent/watch.sh demo'
+tmux -L nhlive set-option -g status off
+tmux -L nhlive set-window-option -t nethack window-size smallest
+tmux -L nhlive set-hook -g client-attached 'refresh-client -f !ignore-size'
+tmux -L nhlive attach -r -t nethack
+```
+
+直播记录位于槽位目录的 `watch.jsonl`，新文件权限为 `0600`。存档后重新以 `--live` 恢复同一局会接着记录。在同一槽位开新直播会替换旧记录，需要保留时请事先复制。记录包含角色状态、已知地图变化、感知到的生物、动作参数摘要、解说、提示、游戏消息和结算。只读查询不生成记录。请求 ID、完整菜单、原始文本回答和引擎诊断不写入对应字段。游戏消息和提示可能复述玩家输入，请只在解说和游戏内使用允许旁观者看到的内容。直播无需网络监听，也不会开放额外的控制入口。
+
 ## 代码入口
 
 - `actions.py` 与 `schema.py` 定义工具和参数。命令表变化后运行 `python3 -m agent.catalog > agent/COMMANDS.md`。
 - `server.py` 负责 MCP 调度和请求有效期。`engine.py` 管理本地子进程与存档。`view.py` 只对公开快照计算增量。
+- `broadcast.py` 记录公开事件。`watch.py` 处理只读观战与回放。
 - `agent.c`、`port.c` 与 `observe.c` 在 `NH_AGENT` 构建中连接原生指令、决策与可见信息。测试局面只在 `NH_AGENT_TESTS` 构建中存在。普通 MCP 服务固定使用正式构建。

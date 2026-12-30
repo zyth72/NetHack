@@ -53,6 +53,21 @@ ROLES = ["archeologist", "barbarian", "caveman", "healer", "knight", "monk",
 
 TOOLS = {}
 SCHEMAS = {}
+READ_ONLY = {"list_actions", "list_saves", "observe", "inspect"}
+DECISION = {"type": "string", "minLength": 1, "maxLength": 100,
+            "description": "Optional short public caption for spectators. Describe your "
+            "goal or next move using only information known to the player."}
+
+
+def advertised_tools(live):
+    """Only advertise a public caption when a spectator stream is enabled."""
+    for tool in TOOLS.values():
+        if live and tool.name not in READ_ONLY:
+            schema = tool.inputSchema
+            schema = {**schema, "properties": {**schema["properties"], "decision": DECISION}}
+            yield tool.model_copy(update={"inputSchema": schema})
+        else:
+            yield tool
 
 
 def register(name, description, schema, *, tool=True):
