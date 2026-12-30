@@ -79,7 +79,10 @@ register("observe", "Read the known map, nearby cells, visible and sensed monste
 register("inspect", "Inspect one known location or one inventory item. Costs no time.",
          {**obj({k: FIELDS[k] for k in ("target", "item_id")}),
           "minProperties": 1, "maxProperties": 1})
-register("answer", "Answer the current request with its request_id and the field matching kind. For a wish use text. Menu selections use option_id.",
+register("answer", "Use pending.request_id. For choice send choice from options and include count for amount. "
+         "For item send item_id with optional count if allow_count, or choice='hands' if offered. "
+         "For menu send selections=[{option_id, count?}] with count only for entries showing quantity. "
+         "Use direction or target for those kinds, and text for text or wish.",
          obj({k: FIELDS[k] for k in ANSWERS}, ["request_id"]))
 register("cancel", "Cancel the current request by request_id. Does not undo costs already incurred.",
          obj({"request_id": FIELDS["request_id"]}, ["request_id"]))

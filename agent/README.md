@@ -18,6 +18,14 @@ agent/serve.sh
 
 最后一条命令启动 stdio 服务并等待 MCP 客户端。也可直接用 `build/venv/bin/python -m agent.server`。产物在 `build/agent/`，无需安装到系统目录。编译并行度默认 2，可用 `JOBS=4 agent/build.sh` 调整。切换编译参数时使用干净的构建目录。
 
+如果没有系统安装权限，且其余依赖已经齐全，可以把 Ubuntu 对应架构的 `libjansson-dev` 开发包解到本地。在编译前运行以下命令，将第一行中的路径替换为实际的包路径。
+
+```bash
+dpkg-deb -x /path/to/libjansson-dev.deb build/deps
+export C_INCLUDE_PATH="$PWD/build/deps/usr/include"
+export LIBRARY_PATH="$PWD/build/deps/usr/lib/$(gcc -print-multiarch)"
+```
+
 支持 `mcpServers` 的客户端可使用下面的配置。将命令换成当前检出中 `agent/serve.sh` 的绝对路径。脚本会自行切换工作目录。
 
 ```json

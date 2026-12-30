@@ -123,11 +123,13 @@ class Game:
 async def serve(engine):
     server = Server("nethack", instructions=(
         "Start with new_game or load_game. Use list_actions for act. "
-        "Actions return map_changes and all currently perceived monsters. "
-        "Replace changed cells by position, remove forgotten coordinates, clear on reset. "
-        "Check here and adjacent for local terrain, objects and occupants. "
-        "Only visible_monsters are in sight. Direction is [dx,dy], east +x, south +y. "
-        "When pending, answer or cancel using the latest request_id. "
+        "Each decision includes here, adjacent, visible_monsters and sensed_monsters. "
+        "Replace both monster lists each time. Only visible_monsters are in sight. "
+        "Direction is [dx,dy], east +x, south +y. Reuse direction when aiming along a line. "
+        "For map_changes clear on reset, delete forgotten coordinates, "
+        "then replace whole cells by position. For inventory_changes delete removed_ids, "
+        "then replace items by item_id. Use observe to resync without spending a turn. "
+        "When pending, answer or cancel using the latest request_id. When ended, read result. "
         "Save explicitly before disconnecting."))
     game = Game(engine)
     lock = anyio.Lock()

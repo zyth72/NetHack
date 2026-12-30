@@ -1,6 +1,7 @@
 """Full stdio protocol tests. Default to the production executable."""
 
 import asyncio
+from collections import Counter
 from contextlib import asynccontextmanager
 import json
 import sys
@@ -10,6 +11,43 @@ from mcp.client.stdio import stdio_client
 
 from agent.actions import ACTIONS
 from agent.engine import ROOT
+
+
+async def check_map(call, memory, result):
+    """Keep a client-side map from deltas alone and audit it after every step."""
+    changes = result["map_changes"]
+    if changes["reset"]:
+        memory.clear()
+    for point in changes["forgotten"]:
+        del memory[tuple(point)]
+    memory.update({tuple(c["position"]): c for c in changes["cells"]})
+    snapshot = await call("observe")
+    assert memory == {tuple(c["position"]): c for c in snapshot["map"]}
+    for key in ("turn", "level", "here", "adjacent", "visible_monsters", "sensed_monsters"):
+        assert result[key] == snapshot[key]
+    return snapshot
+
+
+async def explore(call, result, attempts):
+    """Use only public nearby information. Avoid pets, markers and known traps."""
+    candidates = []
+    for cell in result["adjacent"]:
+        occupant = cell.get("visible_monster") or cell.get("sensed_monster")
+        if occupant:
+            if occupant["attitude"] == "hostile":
+                return await call("attack", direction=cell["direction"])
+            continue
+        if "marker" in cell or "trap" in cell:
+            continue
+        terrain = cell.get("terrain")
+        if terrain in ("floor", "corridor", "doorway", "open door", "closed door"):
+            candidates.append(cell)
+    if not candidates:
+        return await call("search")
+    target = min(candidates, key=lambda c: attempts[tuple(c["position"])])
+    attempts[tuple(target["position"])] += 1
+    action = "open" if target["terrain"] == "closed door" else "move"
+    return await call(action, direction=target["direction"])
 
 
 @asynccontextmanager
@@ -64,9 +102,10 @@ def test_wand_mcp(tmp_path):
 def test_restart_then_die(tmp_path):
     async def run():
         async with client(tmp_path) as call:
-            await call("new_game", role="healer", name="Iris", slot="run1")
-            await call("search")
+            initial = await call("new_game", role="healer", name="Iris", slot="run1")
+            await call("search", force=True)
             before = await call("observe")
+            assert before["turn"] > initial["turn"]
             saved = await call("save_game")
             assert saved["status"] == "saved"
             print("Saved", before["level"], "position", before["player"]["position"],
@@ -81,13 +120,18 @@ def test_restart_then_die(tmp_path):
             for key in ("name", "position", "hp", "role", "max_hp"):
                 assert before["player"][key] == resumed["player"][key]
             assert resumed["map_changes"]["reset"]
+            memory, attempts = {}, Counter()
+            await check_map(call, memory, resumed)
             result = await call("wait", turns=2)
             assert result["turn"] > resumed["turn"]
-            for _ in range(1500):
+            for step in range(1500):
                 if result["status"] == "ended":
                     break
+                await check_map(call, memory, result)
                 if result["status"] == "pending":
                     result = await call("cancel", request_id=result["pending"]["request_id"])
+                elif step < 40:
+                    result = await explore(call, result, attempts)
                 else:
                     result = await call("wait", turns=1000)
             assert result["status"] == "ended"
@@ -96,7 +140,7 @@ def test_restart_then_die(tmp_path):
             assert summary["name"] == "Iris" and summary["turn"] > resumed["turn"]
             assert (await call("observe"))["result"] == summary
             assert not (await call("list_saves"))["saves"]
-            print("Restored and died", summary)
+            print("Restored and died", summary, "verified decisions", step + 1)
 
     asyncio.run(run())
 
@@ -127,24 +171,19 @@ def test_map_deltas_mcp(tmp_path):
             first = await call("new_game", role="healer")
             position = first["player"]["position"]
             item = next(it for it in first["inventory"] if it["class"] == "food")
-            memory = {tuple(c["position"]): c for c in first["map_changes"]["cells"]}
+            memory = {}
             assert first["map_changes"]["reset"]
+            await check_map(call, memory, first)
             dropped = await call("drop", item_id=item["item_id"], count=1)
             changes = dropped["map_changes"]
             assert not changes["reset"]
-            for point in changes["forgotten"]:
-                memory.pop(tuple(point))
-            memory.update({tuple(c["position"]): c for c in changes["cells"]})
+            state = await check_map(call, memory, dropped)
             cell = (await call("inspect", target=position))["cell"]
             assert cell["object"] == "food" and memory[tuple(position)] == cell == dropped["here"]
-            state = await call("observe")
-            assert memory == {tuple(c["position"]): c for c in state["map"]}
             local = await call("observe", visible_only=True, radius=1)
             assert local["turn"] == state["turn"] and local["here"] == cell
             assert all(c["visible"] for c in local["map"])
             assert local["visible_monsters"] == state["visible_monsters"]
-            assert dropped["visible_monsters"] == state["visible_monsters"]
-            assert dropped["sensed_monsters"] == state["sensed_monsters"]
             for monster in state["visible_monsters"]:
                 record = await call("inspect", target=monster["position"])
                 assert record["visible_monster"] == monster
