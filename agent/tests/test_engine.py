@@ -424,6 +424,20 @@ def test_hallucinating(call, engine):
     assert not displayed.keys() & {"activity", "perceived_by", "monster_id"}
 
 
+def test_stethoscope_uses_displayed_name(call, engine):
+    engine.fixture = "hallucination"
+    scope = item(call("new_game"), "tool")
+    operate_door(call, "open")
+    call("move", direction=[1, 0])
+    heard = call("apply", item_id=scope["item_id"], direction=[1, 0])
+    reading, = heard["monster_reports"]
+    assert reading["attitude"] == "unknown"
+    assert "type" not in reading and "position" not in reading
+    assert any(m.startswith("Status of " + reading["display_name"] + " (")
+               for m in heard["messages"])
+    assert "monster_reports" not in call("observe")
+
+
 def test_warning_without_identification(call, engine):
     engine.fixture = "warning"
     first = call("new_game")

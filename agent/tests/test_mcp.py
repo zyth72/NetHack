@@ -226,6 +226,43 @@ def test_door_mcp(tmp_path):
     asyncio.run(run())
 
 
+def test_monster_reports_mcp(tmp_path):
+    """A reading is an event, never a new target or a source of tracking."""
+    async def run():
+        async with client(tmp_path, "probing") as call:
+            start = await call("new_game", role="healer")
+            assert "monster_reports" not in start and "jackal" not in str(start)
+            scope = next(i for i in start["inventory"] if i.get("type") == "stethoscope")
+            wand = next(i for i in start["inventory"] if i["class"] == "wand" and "type" not in i)
+            heard = await call("apply", item_id=scope["item_id"], direction=[1, 0])
+            assert heard["turns_elapsed"] == 0
+            report, = heard["monster_reports"]
+            assert report["turn"] == start["turn"]
+            assert report["display_name"] == "the jackal"
+            assert report["attitude"] == "hostile" and report["activity"] == "immobile"
+            assert report["conditions"] == ["invisible"]
+            assert not {"position", "monster_id", "type", "direction"} & report.keys()
+            assert [m["name"] for m in heard["visible_monsters"]] == ["newt"]
+            assert not heard["sensed_monsters"]
+            cell = await call("inspect", target=[36, 10])
+            assert cell["cell"]["marker"] == "unseen_creature" and "jackal" not in str(cell)
+            assert "monster_reports" not in await call("observe")
+            zapped = await call("zap", item_id=wand["item_id"], direction=[1, 0])
+            first, second = zapped["monster_reports"]
+            assert first == report and second["display_name"] == "the newt"
+            assert zapped["turns_elapsed"] == 1
+            for reading in (first, second):
+                # Compare against NetHack's own message, with variable HP.
+                description = ("Status of {display_name} ({alignment}, {size}):  "
+                               "Level {level}  HP {hp}({max_hp})  AC {armor_class}")
+                assert any(m.startswith(description.format(**reading)) for m in zapped["messages"])
+            assert "monster_reports" not in await call("apply", item_id=scope["item_id"],
+                                                     direction=[-1, 0])
+            print("MCP stethoscope", report, "probing", [first["display_name"], second["display_name"]])
+
+    asyncio.run(run())
+
+
 def test_shop_mcp(tmp_path):
     """Distinguish identically named used and intact goods without parsing labels."""
     async def run():

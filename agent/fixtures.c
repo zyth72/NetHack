@@ -191,6 +191,21 @@ agent_fixture(const char *name)
         give(WAN_SLEEP, 0);
         /* No exceptional last charge on this attempt. */
         init_isaac64(1UL, rn2);
+    } else if (!strcmp(name, "probing")) {
+        int i;
+
+        make_room(FALSE);
+        for (i = 1; i <= 2; ++i) {
+            struct monst *mon = makemon(&mons[i == 1 ? PM_JACKAL : PM_NEWT],
+                                        CX + i, CY, MM_NOMSG | MM_NOGRP);
+            if (!mon)
+                agent_fatal("fixture_monster_failed");
+            mon->mpeaceful = mon->mcanmove = mon->msleeping = 0;
+            mon->mfrozen = 100;
+            mon->minvis = mon->perminvis = (i == 1);
+        }
+        give(WAN_PROBING, 3);
+        docrt();
     } else if (!strcmp(name, "door") || !strcmp(name, "sense")
                || !strcmp(name, "discovery") || !strcmp(name, "covered")
                || !strcmp(name, "invisible")

@@ -40,7 +40,8 @@ def surroundings(state):
 def update(packet, previous):
     """Return state changes, plus a complete current list of perceived creatures."""
     result = {k: packet[k] for k in ("status", "messages", "pending", "result",
-                                     "error", "detections", "finances") if k in packet}
+                                     "error", "detections", "finances",
+                                     "monster_reports") if k in packet}
     for overlay in packet.get("detections", []):
         for key in ("visible_monsters", "sensed_monsters"):
             overlay[key] = [relative(m, overlay["origin"]) for m in overlay[key]]

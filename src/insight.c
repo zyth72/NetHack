@@ -14,6 +14,9 @@
  */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 staticfn void enlght_out(const char *);
 staticfn void enlght_line(const char *, const char *, const char *,
@@ -3290,6 +3293,7 @@ mstatusline(struct monst *mtmp)
 {
     aligntyp alignment = mon_aligntyp(mtmp);
     char info[BUFSZ], monnambuf[BUFSZ];
+    int ac;
 
     info[0] = 0;
     if (mtmp->mtame) {
@@ -3406,9 +3410,14 @@ mstatusline(struct monst *mtmp)
     Strcpy(monnambuf, x_monnam(mtmp, ARTICLE_YOUR, (char *) 0,
                                (SUPPRESS_IT | SUPPRESS_INVISIBLE), FALSE));
 
+    ac = find_mac(mtmp);
+#ifdef NH_AGENT
+    agent_monster_report(mtmp, monnambuf, align_str(alignment),
+                         size_str(mtmp->data->msize), ac);
+#endif
     pline("Status of %s (%s, %s):  Level %d  HP %d(%d)  AC %d%s.",
           monnambuf, align_str(alignment), size_str(mtmp->data->msize),
-          mtmp->m_lev, mtmp->mhp, mtmp->mhpmax, find_mac(mtmp), info);
+          mtmp->m_lev, mtmp->mhp, mtmp->mhpmax, ac, info);
 }
 
 /* stethoscope or probing applied to hero -- one-line feedback */

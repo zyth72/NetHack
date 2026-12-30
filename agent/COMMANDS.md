@@ -46,8 +46,8 @@
 | `eat` | Eat the specified carried item. Omit item_id to consider food on the ground. | item_id? | 地面食物确认或背包物品 | 是 |
 | `quaff` | Drink a potion by item_id, or omit to consider a fountain or sink. | item_id? | 水源确认或背包物品 | 是 |
 | `read` | Read an inventory item. Effects may request additional choices. | item_id | 确认、物品、坐标或文本 | 是 |
-| `apply` | Use a tool or other applicable item. Direction is used only if requested. | item_id direction? target? | 物品、方向、坐标、菜单或确认 | 是 |
-| `zap` | Zap exactly this wand. Omit direction for an undirected effect or to choose later. Cancelling can cost a charge. | item_id direction? | 方向、许愿等 | 是 |
+| `apply` | Use a tool or other applicable item. Direction is used only if requested. Stethoscope readings appear in monster_reports. | item_id direction? target? | 物品、方向、坐标、菜单或确认 | 是 |
+| `zap` | Zap exactly this wand. Omit direction for an undirected effect or to choose later. Cancelling can cost a charge. Probing can return monster_reports. | item_id direction? | 方向、许愿等 | 是 |
 | `dip` | Dip an item into a potion or feature. Choose the medium on request. | item_id? | 物品、浸泡介质 | — |
 | `rub` | Rub a lamp or stone. | item_id | 物品或许愿 | — |
 | `tip` | Empty a container. Omit item_id to consider floor containers. | item_id? | 容器、确认 | — |

@@ -6,6 +6,7 @@
 extern int nhmain(int, char **);
 static FILE *replies;
 static json_t *config, *command, *messages, *last_state, *detections, *finances;
+static json_t *monster_reports;
 static const char *failure;
 
 const char *
@@ -93,6 +94,48 @@ agent_shop_account(const char *name, long credit, long debt, boolean current)
     json_array_append_new(field(finances, "accounts"), account);
 }
 
+/* Only mstatusline can publish these measurements. Use the exact displayed
+   name, including hallucination, and never expose a hidden location, species
+   or persistent identifier. A probing ray can reach several monsters. */
+void
+agent_monster_report(const struct monst *mon, const char *display_name,
+                     const char *alignment, const char *size, int ac)
+{
+    json_t *conditions = json_array();
+    json_t *entry = json_pack(
+        "{s:I,s:s,s:s,s:s,s:i,s:i,s:i,s:i,s:s}",
+        "turn", (json_int_t) svm.moves, "display_name", display_name,
+        "alignment", alignment, "size", size, "level", mon->m_lev,
+        "hp", mon->mhp, "max_hp", mon->mhpmax, "armor_class", ac,
+        "attitude", Hallucination ? "unknown" : mon->mtame ? "tame"
+                         : mon->mpeaceful ? "peaceful" : "hostile");
+
+#define NOTE(test, text) \
+    if (test) json_array_append_new(conditions, json_string(text))
+    NOTE(mon->meating, "eating");
+    NOTE(mon->mcan, "cancelled");
+    NOTE(mon->mconf, "confused");
+    NOTE(mon->mblinded || !mon->mcansee, "blind");
+    NOTE(mon->mstun, "stunned");
+    NOTE(mon->mflee, "scared");
+    NOTE(mon->mtrapped, "trapped");
+    NOTE(mon->minvis, "invisible");
+    NOTE(mon->mleashed, "leashed");
+    NOTE(mon->mspeed == MFAST, "fast");
+    NOTE(mon->mspeed == MSLOW, "slow");
+#undef NOTE
+    put(entry, "conditions", conditions);
+    if (mon->msleeping)
+        put(entry, "activity", json_string("asleep"));
+    else if (mon->mfrozen || !mon->mcanmove)
+        put(entry, "activity", json_string("immobile"));
+    else if (mon->mstrategy & STRAT_WAITMASK)
+        put(entry, "activity", json_string("meditating"));
+    if (!monster_reports)
+        monster_reports = json_array();
+    json_array_append_new(monster_reports, entry);
+}
+
 /* result owns pending and summary. Save and end callbacks run after
  * teardown has started, so must not touch the map or inventory there. */
 static void
@@ -108,6 +151,10 @@ report(const char *status, json_t *pending, json_t *summary)
     if (finances) {
         put(result, "finances", finances);
         finances = NULL;
+    }
+    if (monster_reports) {
+        put(result, "monster_reports", monster_reports);
+        monster_reports = NULL;
     }
     if (failure) {
         put(result, "error", json_string(failure));

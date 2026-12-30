@@ -82,6 +82,7 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 | `sensed_monsters` | 通过心灵感应、魔法等察觉的怪物。若能区分感知方式，会给出 `perceived_by`。单纯预警只会产生地图标记和 `warning_level`。 |
 | `no_longer_visible_at` | 上次看见的名称和位置。本次该位置已看不见同名怪物，原因可能是移动、遮挡或死亡。 |
 | `detections` | 水晶球等短暂探测的结果，按发生时的 `turn`、`level`、`origin` 单独记录。仅本次返回，不要将其合入当前视野。 |
+| `monster_reports` | 使用听诊器或探测魔杖时，按引擎报告顺序列出此次测得的生物状态。只在产生报告的那次响应出现，不会把隐形目标加入可见列表。 |
 
 例如，打开东边的门时可能收到以下字段。关门后若视线被挡，豺狼会从 `visible_monsters` 消失，`no_longer_visible_at` 会保留其上次位置。
 
@@ -101,6 +102,16 @@ act({"action":"zap","item_id":74,"direction":[1,0]})
 ```
 
 上例省略了其他变化格。怪物提供 `position`、相对 `offset`、切比雪夫距离 `distance` 和可知的 `attitude`。只有同行、同列或对角线上的目标才给出单位 `direction`。方向可用于瞄准，沿途仍可能有障碍或其他生物。服务不会跨视野追踪怪物，也不会向模型暴露引擎内部的怪物 ID。
+
+治疗师可以用 `apply({"item_id":49,"direction":[1,0]})` 听诊东侧邻格，先从自己的背包中取得听诊器 ID。若引擎给出了生物状态，`monster_reports` 中会有如下记录。探测魔杖可能一次返回多条。报告中的 `turn` 是测量时刻，目标随后可能移动。`display_name` 使用玩家当时听到或看到的名称，幻觉时也沿用当时的表象。报告不提供隐藏坐标或可供追踪的 ID。
+
+```json
+{
+  "turn": 1, "display_name": "the jackal", "alignment": "neutral", "size": "small",
+  "level": 0, "hp": 4, "max_hp": 4, "armor_class": 7,
+  "attitude": "hostile", "activity": "immobile", "conditions": ["invisible"]
+}
+```
 
 ## 物品、法术与临时决策
 

@@ -15,6 +15,8 @@ void agent_menu_object(winid, struct obj *);
 void agent_menu_bill(winid, struct obj *, long, boolean);
 void agent_finances(long, long);
 void agent_shop_account(const char *, long, long, boolean);
+void agent_monster_report(const struct monst *, const char *, const char *,
+                          const char *, int);
 char agent_crystal_target(void);
 int agent_terrain_glyph(coordxy, coordxy, boolean);
 #endif
