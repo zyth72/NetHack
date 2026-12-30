@@ -1,0 +1,124 @@
+# 通过 MCP 操作 NetHack
+
+[操作清单](COMMANDS.md)逐项列出原生命令、输入类型和接入方式。[测试记录](TESTING.md)说明如何复现开局、用杖、观察地图、存档续玩和结算。
+
+一个 stdio 服务同时管理一局游戏。模型用方向、坐标、当前物品实例 ID 和一次性请求 ID 决策。NetHack 负责判定动作、推进时间和结算。服务直接使用引擎的命令函数和玩家可见的语义图层，无需终端、ASCII 地图或键位输入。
+
+## 从仓库根目录构建
+
+在 Linux 的 `agent-runtime` 分支运行。需要 Git、Bash、GNU Make、C 编译器、Python 3.10 及以上、Jansson 和 zlib 开发包。构建使用仓库里的 Lua。以下命令适用于 Ubuntu 24.04。
+
+```bash
+sudo apt-get install build-essential git python3-venv libjansson-dev zlib1g-dev
+agent/build.sh
+python3 -m venv build/venv
+build/venv/bin/python -m pip install -r agent/requirements.txt
+agent/serve.sh
+```
+
+最后一条命令启动 stdio 服务并等待 MCP 客户端。也可直接用 `build/venv/bin/python -m agent.server`。产物在 `build/agent/`，无需安装到系统目录。编译并行度默认 2，可用 `JOBS=4 agent/build.sh` 调整。切换编译参数时使用干净的构建目录。
+
+支持 `mcpServers` 的客户端可使用下面的配置。将命令换成当前检出中 `agent/serve.sh` 的绝对路径。脚本会自行切换工作目录。
+
+```json
+{
+  "mcpServers": {
+    "nethack": {
+      "command": "/absolute/path/to/NetHack/agent/serve.sh"
+    }
+  }
+}
+```
+
+## 模型如何操作
+
+1. 用 `new_game({"role":"healer","slot":"demo"})` 开局，或用 `load_game` 续玩。可指定 `name`、`race`、`gender`、`alignment`。默认职业为治疗师，种族取第一个符合条件的种族，未指定的性别与阵营由引擎选择。非法组合会返回错误。
+2. 用 `observe({})` 获取完整快照。找出 `inventory` 中 `class == "wand"` 且 `type == "sleep"` 的物品，取其 `item_id`。每局的 ID 可能不同。
+3. 调用 `zap` 或 `act`。假设本局的 ID 为 74，向东使用魔杖的两种等价调用如下。
+
+```text
+zap({"item_id":74,"direction":[1,0]})
+act({"action":"zap","item_id":74,"direction":[1,0]})
+```
+
+4. 先处理结果的 `status`。若为 `pending`，按下文回答或取消。若为 `ready`，可直接利用本次结果决策。若为 `ended`，读取 `result`。若为 `saved`，进程已退出，可以重启服务并恢复。
+5. 用 `list_actions({"group":"interact"})` 查询一类动作，省略 `group` 可列出所有动作及其必填、可选参数。所有 67 个游戏动作都能用 `act`，以下 30 个也有独立工具。加上开局、存档、查询、回答等共 40 个工具。
+
+| 用途 | 独立游戏工具 |
+| --- | --- |
+| 探索 | `move`、`travel`、`search`、`wait`、`up`、`down` |
+| 战斗 | `attack`、`kick`、`throw`、`fire`、`cast` |
+| 物品 | `pickup`、`drop`、`eat`、`quaff`、`read`、`apply`、`zap` |
+| 装备 | `wield`、`wear`、`takeoff` |
+| 交互 | `open`、`close`、`chat`、`loot`、`untrap` |
+| 能力、观察、结束 | `pray`、`offer`、`look`、`quit` |
+
+`direction` 是单位向量 `[dx,dy]`，东为 x 正向，南为 y 正向。移动与攻击使用八方向。适用时可用 `[0,0]` 指自身、`[0,0,-1]` 指上、`[0,0,1]` 指下。`target` 是当前层绝对坐标 `[x,y]`，x 为 1 到 79，y 为 0 到 20。`travel` 只接受已知格子。`move` 可能攻击占位者，可用 `cautious:true` 请求原版谨慎移动。`wait` 和 `search` 接受 1 到 1000 的 `turns`，可能中断。单回合遇险时可明确设置 `force:true`。
+
+每次调用返回 `structuredContent` 和等价 JSON 文本。错误带 `isError` 和 `error`，如 `item_not_in_inventory`、`wrong_item_type`、`stale_request`。原版拒绝动作或行动未奏效也可能只产生游戏消息。留意 `messages`、`turn` 和 `turns_elapsed`。耗时从上个决策点算起，可能为零，也可能因睡眠、负重或持续行动经过多个回合。
+
+## 地图与怪物
+
+`observe`、`inspect` 只读缓存，不耗回合，在等待回答时也可用。`observe({"visible_only":true})` 只列出视野内的地图格子，还可加 `"radius":3` 限制在角色周围三格以内。这两个过滤条件只影响 `map`，怪物列表仍覆盖全部当前感知范围。`inspect({"target":[37,10]})` 返回该处已知的 `cell`、`visible_monster` 或 `sensed_monster`。完全未知时返回 `unknown_location`。
+
+开局、恢复、普通动作和中途请求都会返回角色与当前感知信息，通常不必再调用一次 `observe`。游戏结束后只保留结算。模型可按以下规则维护记忆。
+
+| 字段 | 如何使用 |
+| --- | --- |
+| `level`、`player` | 当前分支和深度、位置、生命值、能量、护甲等级、属性、饥饿、负重与状态。力量沿用原版的字符串格式，可表示 18/xx。 |
+| `map_changes` | `reset` 为真时清空本层缓存，然后删除 `forgotten` 里的坐标，再按 `position` 用 `cells` 中的整格替换旧值。开局、恢复、换层都重置。完整快照在 `observe.map`。 |
+| 地图格 | `visible` 表示格子是否在当前视野中。地形、可见物品类别、堆叠、已发现陷阱和危险标记分别见 `terrain`、`object`、`pile`、`trap` 和 `marker`。同一格可以同时有金币和已发现的坑。没有返回的内容不能视作空地。 |
+| `here`、`adjacent` | 脚下和已知的相邻格子。每个邻格包含可直接用于移动的 `direction`，有怪物时附 `visible_monster` 或 `sensed_monster`。能感知怪物时仍可能不知道脚下的地形。 |
+| `visible_monsters` | 当前实际看见的怪物。每次用整份列表替换。幻觉时只给表象，敌友关系为 `unknown`。 |
+| `sensed_monsters` | 通过心灵感应、魔法等察觉的怪物。若能区分感知方式，会给出 `perceived_by`。单纯预警只会产生地图标记和 `warning_level`。 |
+| `no_longer_visible_at` | 上次看见的名称和位置。本次该位置已看不见同名怪物，原因可能是移动、遮挡或死亡。 |
+| `detections` | 水晶球等短暂探测的结果，按发生时的 `turn`、`level`、`origin` 单独记录。仅本次返回，不要将其合入当前视野。 |
+
+例如，打开东边的门时可能收到以下字段。关门后若视线被挡，豺狼会从 `visible_monsters` 消失，`no_longer_visible_at` 会保留其上次位置。
+
+```json
+{
+  "map_changes": {
+    "reset": false,
+    "cells": [{"position":[36,10],"visible":true,"terrain":"open door"}],
+    "forgotten": []
+  },
+  "visible_monsters": [{
+    "name":"jackal","attitude":"hostile","activity":"immobile",
+    "position":[37,10],"offset":[2,0],"distance":2,"direction":[1,0]
+  }],
+  "sensed_monsters": []
+}
+```
+
+上例省略了其他变化格。怪物提供 `position`、相对 `offset`、切比雪夫距离 `distance` 和可知的 `attitude`。只有同行、同列或对角线上的目标才给出单位 `direction`。方向可用于瞄准，沿途仍可能有障碍或其他生物。服务不会跨视野追踪怪物，也不会向模型暴露引擎内部的怪物 ID。
+
+## 物品、法术与临时决策
+
+开局、读档与完整观察返回 `inventory`。其他动作按 `inventory_changes.removed_ids` 删除旧实例，用 `inventory_changes.items` 按 ID 替换或新增。用 `inspect({"item_id":74})` 查看单件物品。背包中的 `name` 沿用角色看到的描述，确认后才给出 `type`、`beatitude` 或魔杖 `charges`。分堆和合并可能改变 ID，地上或袋中的物品不能作为背包物品直接使用。若指定 `count`，须同时指定 `item_id`。ID 失效时不会改用另一件同类物品。
+
+`spells` 给出 `spell_id`、名称、等级、类别、失败率和原版显示的记忆程度。开局、恢复或变化时整表返回。`cast` 使用当前列表中的 `spell_id`。
+
+当 `status == "pending"` 时，保留最新的 `pending.request_id` 并按 `pending.kind` 提交一个回答。使用 `answer({"request_id":"…","choice":"yes"})` 或 `act({"action":"answer","request_id":"…","choice":"yes"})`。取消时用 `cancel({"request_id":"…"})` 或相应的 `act` 形式。
+
+| kind | 除 request_id 以外的回答字段 |
+| --- | --- |
+| `choice` | `choice` 取自 `options`，选 `amount` 时另带 `count` |
+| `item` | 列出的 `item_id`，若 `allow_count` 为真可加 `count`。列出空手选项时可传 `choice:"hands"` |
+| `menu` | `selections` 如 `[{"option_id":2,"count":1}]`。仅有数量的条目可指定数量，单选限一项 |
+| `direction`、`target` | 同名方向或坐标字段 |
+| `text`、`wish` | `text`，限可打印 ASCII 和给出的 `max_length` |
+
+菜单 ID 只在本次请求有效。过期或非法回答不会恢复引擎执行。已发生的代价由 NetHack 保留，例如使用需方向的魔杖，在询问方向前可能已经消耗一次充能。无需方向的魔杖会丢弃多余参数。许愿取消仍遵循原版许愿规则。回答后仍有可能出现下一个请求。遇到无法表示的单字符选择时，服务会尝试取消并报告 `unsupported_prompt`。
+
+## 存档与退出
+
+- `save_game({})` 保存当前槽位并等待游戏进程退出。`list_saves({})` 列出存档。`load_game({"slot":"demo"})` 在新进程里恢复，成功后按原版规则消耗存档。再次断开前要重新保存。断开连接不会代为存档。
+- 槽位默认 `default`，可用 1 到 32 个英文字母、数字、下划线或短横线。默认存放在 `$XDG_STATE_HOME/nethack-agent`，未设置时为 `~/.local/state/nethack-agent`。设置 `NETHACK_AGENT_HOME` 可覆盖。一个槽位不能由两个进程同时使用，开新局不会覆盖已有存档。
+- `quit({})` 会触发确认。死亡、主动退出、逃离和飞升分别对应 `result.outcome` 的 `died`、`quit`、`escaped` 和 `ascended`。结算含原因、回合、得分、金币、等级和深度，进程结束后仍可用 `observe` 读取，直到开始另一局或关闭服务。
+
+## 代码入口
+
+- `actions.py` 与 `schema.py` 定义工具和参数。命令表变化后运行 `python3 -m agent.catalog > agent/COMMANDS.md`。
+- `server.py` 负责 MCP 调度和请求有效期。`engine.py` 管理本地子进程与存档。`view.py` 只对公开快照计算增量。
+- `agent.c`、`port.c` 与 `observe.c` 在 `NH_AGENT` 构建中连接原生指令、决策与可见信息。测试局面只在 `NH_AGENT_TESTS` 构建中存在。普通 MCP 服务固定使用正式构建。

@@ -41,7 +41,9 @@
 #endif /* POSIX_TYPES */
 #ifdef LINUX
 #include <sys/ioctl.h>
+#ifdef TTY_GRAPHICS
 #include <curses.h>
+#endif
 #endif
 #define kill_sym c_cc[VKILL]
 #define erase_sym c_cc[VERASE]

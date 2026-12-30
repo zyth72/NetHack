@@ -4,6 +4,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 staticfn void inuse_classify(Loot *, struct obj *);
 staticfn char *loot_xname(struct obj *);
@@ -1829,6 +1832,13 @@ getobj(
         return NULL;
     }
 
+#ifdef NH_AGENT
+    otmp = agent_object(word, obj_ok, allowcnt, &cnt);
+    if (!otmp)
+        return NULL;
+    cntgiven = (cnt > 0L);
+    goto split_otmp;
+#endif
     /* is "hands"/"self" a valid thing to do this action on? */
     switch ((*obj_ok)((struct obj *) 0)) {
     case GETOBJ_SUGGEST: /* treat as likely candidate */

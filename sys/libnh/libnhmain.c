@@ -44,7 +44,7 @@ static void process_options(int, char **);
 extern void check_sco_console(void);
 extern void init_sco_cons(void);
 #endif
-#ifdef __linux__
+#if defined(__linux__) && defined(TTY_GRAPHICS)
 extern void check_linux_console(void);
 extern void init_linux_cons(void);
 #endif
@@ -178,7 +178,7 @@ nhmain(int argc, char *argv[])
 #ifdef _M_UNIX
     check_sco_console();
 #endif
-#ifdef __linux__
+#if defined(__linux__) && defined(TTY_GRAPHICS)
     check_linux_console();
 #endif
     initoptions();
@@ -207,7 +207,7 @@ nhmain(int argc, char *argv[])
 #ifdef _M_UNIX
     init_sco_cons();
 #endif
-#ifdef __linux__
+#if defined(__linux__) && defined(TTY_GRAPHICS)
     init_linux_cons();
 #endif
 
@@ -752,9 +752,10 @@ sys_random_seed(void)
 
     fptr = fopen(DEV_RANDOM, "r");
     if (fptr) {
-        fread(&seed, sizeof (long), 1, fptr);
-        has_strong_rngseed = TRUE;  /* decl.c */
-        no_seed = FALSE;
+        if (fread(&seed, sizeof seed, 1, fptr) == 1) {
+            has_strong_rngseed = TRUE;
+            no_seed = FALSE;
+        }
         (void) fclose(fptr);
     } else {
         /* leaves clue, doesn't exit */

@@ -1,0 +1,72 @@
+# MCP 验收记录
+
+测试基于 NetHack 5.0.1 的 `08eef34d844507c0da7366bb3d06edfd60bedc28`。操作契约见[接口说明](README.md)，每条原版命令的接入情况见[操作清单](COMMANDS.md)。
+
+## 从干净检出复现
+
+在包含本地 `agent-runtime` 分支的仓库根目录运行。新检出使用独立的编译目录、Python 环境和存档。常规 Linux 环境只需安装一次系统依赖。
+
+```bash
+sudo apt-get install build-essential git python3-venv libjansson-dev zlib1g-dev
+git clone --local --branch agent-runtime . build/clean-checkout
+cd build/clean-checkout
+git rev-parse HEAD
+agent/build.sh
+agent/build.sh --test
+python3 -m venv build/venv
+build/venv/bin/python -m pip install -r agent/requirements-test.txt
+build/venv/bin/python -m pytest -qs agent/tests --tb=short
+git status --short
+```
+
+若使用 uv，在两个构建步骤后用下面两条命令代替 `venv` 和 `pip` 两步。
+
+```bash
+uv venv --python /usr/bin/python3 build/venv
+uv pip install --python build/venv/bin/python -r agent/requirements-test.txt
+```
+
+单独运行首个里程碑、地图反馈或整局测试时，可选用下列命令。无需手动启动服务，也不需要终端。
+
+```bash
+build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_wand_mcp agent/tests/test_engine.py::test_exact_wand_and_lazy_direction
+build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_map_deltas_mcp agent/tests/test_mcp.py::test_door_mcp
+build/venv/bin/python -m pytest -qs agent/tests/test_mcp.py::test_restart_then_die agent/tests/test_mcp.py::test_quit_mcp agent/tests/test_mcp.py::test_ascension_mcp
+```
+
+## 如何判断通过
+
+| 范围 | 测试依据 |
+| --- | --- |
+| 真实 MCP | [test_mcp.py](tests/test_mcp.py) 使用官方 SDK 的 `stdio_client` 和 `ClientSession`，初始化、列工具并调用工具。核对 `structuredContent`、文本 JSON 和错误标志。4 项使用正式版，开门与飞升两项使用受控开局。 |
+| 魔杖 | 治疗师通过 `new_game → observe → act` 按背包实例 ID 向东使用睡眠杖。[test_engine.py](tests/test_engine.py) 另由测试引擎直接读取各杖的 `spe`，核对同类两根杖、错误类型、无效 ID、已丢弃或装袋、超负重、无需方向、取消与许愿。 |
+| 原生交互 | 测试 13 个职业，覆盖行走、寻路、战斗、穿脱、选择左右手戴戒指、进食、施法、发射、刻字、祈祷确认、堆叠拆分和合并、上下楼、重复行动、拒绝过期回答。 |
+| 地图与感知 | 按 `reset → forgotten → cells` 重建本层地图，与 `observe` 逐格比对。验证开关门、看见和失去目标、发现暗门和陷阱、物品盖住已知陷阱或楼梯、隐形、拟态、幻觉、心灵感应、预警与短暂探测。 |
+| 持续游玩 | 保存后等引擎退出，关闭整个 MCP 服务，启动新服务恢复同一角色。核对楼层、位置、生命、回合、背包和法术，继续行动直到自然死亡。另测主动退出和飞升。 |
+| 命令覆盖 | [test_catalog.py](tests/test_catalog.py) 校验生成的清单和正式二进制的 `--commands` 输出。逐一调用全部 67 个动作，验证能到达下一次决策。原版拒绝不适用的操作也属于合法结果。 |
+| 隔离 | `NH_AGENT_TESTS` 只在测试构建中启用。[fixtures.c](fixtures.c) 准备局面，诊断信息保留在测试进程。MCP 不接受测试场景参数，不暴露隐藏充能。键盘或鼠标输入回调一经调用就会使测试失败。 |
+
+## 实测环境与输出
+
+2026-12-30，Ubuntu 24.04.5 x86_64，GCC 13.3.0，GNU Make 4.3，Python 3.12.3，mcp 1.30.0，pytest 9.2.0，anyio 4.17.0，jsonschema 4.26.0。验证机使用 uv 0.13.7，Jansson 头文件和库由解包的 Ubuntu `libjansson-dev 2.14-2build2` 提供。系统已安装开发包时无需单独设置路径。
+
+工作树全套测试连续五轮通过。以下为其中一轮的摘要。物品 ID、位置、随机怪物、回合和死因会变化，断言检查各次调用之间的关系。
+
+```text
+MCP zap east 78 initial charges 4 turns 91 status ready
+Saved {'branch': 'The Dungeons of Doom', 'depth': 1} position [69, 18] turn 2 hp 13 inventory stacks 11
+Restored and died {'outcome': 'died', 'reason': 'fox', 'name': 'Iris', 'turn': 1529, 'score': 0, 'gold': 1820, 'experience_level': 1, 'depth': 1}
+MCP drop [28, 14] changed cells 1 visible ['lichen', 'kitten']
+MCP door, move, attack {'position': [37, 10], 'name': 'jackal', 'attitude': 'hostile', 'activity': 'immobile', 'offset': [2, 0], 'distance': 2, 'direction': [1, 0]}
+114 passed in 7.22s
+```
+
+睡眠射线可能反弹使角色沉睡，原版引擎会一直推进到下一次决策或死亡。在受控空房间里，向东用杖消耗一次充能并经过一回合。开门测试从 `adjacent` 选中门，根据返回的 `visible_monsters` 发现距离两格的敌对豺狼，向目标移动一步再近战。
+
+另用 GCC AddressSanitizer 和 UndefinedBehaviorSanitizer 跑过引擎与命令清单的 107 项测试，未见相关诊断，未检查内存泄漏。普通 Linux `linux-minimal` 终端版本也已编译链接通过。
+
+## 验证边界
+
+- 自然死亡测试在普通随机局恢复后反复等待，由怪物或饥饿等游戏机制造成死亡。它验证无人值守的操作、存档与结算流程，未评测求生策略。
+- 飞升测试在测试引擎中准备真正的护符，将角色放到星界同阵营高坛。客户端用 `offer` 交出护符，经原版献祭和结算逻辑得到 `ascended`。尚未从普通随机开局走完全程飞升。
+- 已验证公开动作的入口和表中列出的场景。未穷尽所有神器、商店账单与欠费、诅咒反噬、特殊变形、分支谜题及组合提示。无法表达的单字符询问会尝试取消并报告 `unsupported_prompt`。

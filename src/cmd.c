@@ -4,6 +4,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 #include "func_tab.h"
 
 #ifdef UNIX
@@ -3666,10 +3669,17 @@ rhack(int key)
            to the !*cmd handling which clears out the command-queue */
         key = (cq.typ == CMDQ_KEY) ? cq.key : 0;
     } else if (firsttime) {
+#ifdef NH_AGENT
+        /* A structured command (possibly with a native prefix) enters the
+           same permission checks, movement and time accounting as usual. */
+        agent_command(move_funcs);
+        goto got_prefix_input;
+#else
         key = parse();
         /* parse() pushed a cmd but didn't return any key */
         if (!key && cmdq_peek(CQ_CANNED))
             goto got_prefix_input;
+#endif
     }
 
     /* if there's no command, there's nothing to do except reset */
@@ -3762,6 +3772,10 @@ rhack(int key)
                     iflags.sanity_no_check = iflags.sanity_check;
 
                 res = (*func)(); /* perform the command */
+#ifdef NH_AGENT
+                if (!(tlist->flags & PREFIXCMD) && !cmdq_peek(CQ_CANNED))
+                    agent_end_command();
+#endif
                 /* if 'func' is doextcmd(), 'tlist' is for Cmd.commands['#']
                    rather than for the command that doextcmd() just ran;
                    doextcmd() notifies us what that was via ext_tlist;
@@ -3974,9 +3988,17 @@ int
 getdir(const char *s)
 {
     char dirsym;
-    int is_mov;
+    int is_mov = 0;
     struct _cmd_queue *cmdq = cmdq_pop();
 
+#ifdef NH_AGENT
+    if (!cmdq) {
+        if (!agent_direction(s))
+            return 0;
+        is_mov = u.dx || u.dy;
+        goto validate_direction;
+    }
+#endif
     if (cmdq) {
         if (cmdq->typ == CMDQ_DIR) {
             if (!cmdq->dirz) {
@@ -4126,7 +4148,11 @@ getdir(const char *s)
                 pline("What a strange direction!");
         }
         return 0;
-    } else if (is_mov && !dxdy_moveok()) {
+    }
+#ifdef NH_AGENT
+ validate_direction:
+#endif
+    if (is_mov && !dxdy_moveok()) {
         You_cant("orient yourself that direction.");
         return 0;
     }

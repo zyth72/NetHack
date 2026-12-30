@@ -4,6 +4,9 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#ifdef NH_AGENT
+#include "agent.h"
+#endif
 
 #ifndef NO_SIGNAL
 #include <signal.h>
@@ -43,11 +46,14 @@ int
 dosave(void)
 {
     clear_nhwindow(WIN_MESSAGE);
+#ifndef NH_AGENT /* save_game is an explicit request to save and stop */
     if (y_n("Really save?") == 'n') {
         clear_nhwindow(WIN_MESSAGE);
         if (gm.multi > 0)
             nomul(0);
-    } else {
+    } else
+#endif
+    {
         clear_nhwindow(WIN_MESSAGE);
         pline("Saving...");
 #if defined(HANGUPHANDLING)
@@ -55,6 +61,9 @@ dosave(void)
 #endif
         if (dosave0()) {
             program_state.savefile_completed++;
+#ifdef NH_AGENT
+            agent_saved();
+#endif
             u.uhp = -1; /* universal game's over indicator */
             if (soundprocs.sound_exit_nhsound)
                 (*soundprocs.sound_exit_nhsound)("dosave");
