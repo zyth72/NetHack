@@ -53,17 +53,17 @@ build/venv/bin/python -m pytest -q agent/tests/test_watch.py
 
 2026-12-30，Ubuntu 24.04.5 x86_64，GCC 13.3.0，GNU Make 4.3，Python 3.12.3，mcp 1.30.0，pytest 9.2.0，anyio 4.17.0，jsonschema 4.26.0。验证机使用 uv 0.13.7，Jansson 头文件和库由解包的 Ubuntu `libjansson-dev 2.14-2build2` 提供。系统已安装开发包时无需单独设置路径。
 
-从本地分支重新克隆，分别冷构建正式版和测试版，在新建的 Python 环境中运行，114 项全部通过。构建和测试后 `git status --short` 输出为空。以下是启用逐步地图核对后的一轮摘要。物品 ID、位置、怪物、回合和死因会变化，断言检查各次调用之间的关系。
+从本地分支重新克隆 `f994260e2`，分别冷构建正式版和测试版，在新建的 Python 环境中运行，126 项全部通过。随后将该检出更新到 `521f96f0f`，包含精简消息显示和相应测试。复用相同的引擎构建，127 项全部通过。构建和测试后 `git status --short` 输出为空。以下是后一轮摘要。物品 ID、位置、怪物、回合和死因会变化，断言检查各次调用之间的关系。
 
 ```text
-MCP zap east 58 initial charges 7 turns 1 status ready
-Saved {'branch': 'The Dungeons of Doom', 'depth': 1} position [30, 12] turn 2 hp 13 inventory stacks 13
-Restored and died {'outcome': 'died', 'reason': 'fox', 'name': 'Iris', 'turn': 1244, 'score': 0, 'gold': 1319, 'experience_level': 1, 'depth': 1} verified decisions 87
-MCP quit {'outcome': 'quit', 'reason': 'quit', 'name': 'Agent', 'turn': 1, 'score': 0, 'gold': 1664, 'experience_level': 1, 'depth': 1}
-MCP drop [23, 5] changed cells 1 visible ['kitten']
+MCP zap east 63 initial charges 5 turns 74 status ready
+Saved {'branch': 'The Dungeons of Doom', 'depth': 1} position [8, 17] turn 2 hp 13 inventory stacks 12
+Restored and died {'outcome': 'died', 'reason': 'goblin', 'name': 'Iris', 'turn': 139, 'score': 24, 'gold': 1290, 'experience_level': 1, 'depth': 1} verified decisions 52
+MCP quit {'outcome': 'quit', 'reason': 'quit', 'name': 'Agent', 'turn': 1, 'score': 0, 'gold': 1036, 'experience_level': 1, 'depth': 1}
+MCP drop [35, 18] changed cells 1 visible ['kitten']
 MCP door, move, attack {'position': [37, 10], 'name': 'jackal', 'attitude': 'hostile', 'activity': 'immobile', 'offset': [2, 0], 'distance': 2, 'direction': [1, 0]}
-MCP controlled ascension {'outcome': 'ascended', 'reason': 'ascended', 'name': 'Vega', 'turn': 1, 'score': 0, 'gold': 1279, 'experience_level': 1, 'depth': -5}
-114 passed in 8.28s
+MCP controlled ascension {'outcome': 'ascended', 'reason': 'ascended', 'name': 'Vega', 'turn': 1, 'score': 0, 'gold': 1542, 'experience_level': 1, 'depth': -5}
+127 passed in 12.40s
 ```
 
 睡眠射线可能反弹使角色沉睡，原版引擎会一直推进到下一次决策或死亡。实测有一局耗时 91 回合。在受控空房间里，向东用杖消耗一次充能并经过一回合。开门测试从 `adjacent` 选中门，根据返回的 `visible_monsters` 发现距离两格的敌对豺狼，向目标移动一步再近战。
@@ -72,7 +72,7 @@ MCP controlled ascension {'outcome': 'ascended', 'reason': 'ascended', 'name': '
 
 ## 直播验证
 
-用 `agent/serve.sh --live` 启动实际游戏后，在 50 列 × 44 行的只读 tmux 终端观察。第 32 和 180 回合分别存档、关闭 MCP 客户端并恢复原局。第 180 回合起，客户端在关键操作上附带 `decision`。第 182 回合的东向攻击、对应解说和击杀消息同时显示。将同一局前 207 个事件分别按 50×44、80×24、37×30 和 44×40 渲染，逐帧检查尺寸与角色标记，均未越界。
+用 `agent/serve.sh --live` 启动实际游戏后，在 50 列 × 44 行的只读 tmux 终端观察。第 32 和 180 回合分别存档、关闭 MCP 客户端并恢复原局。第 180 回合起，客户端在关键操作上附带 `decision`。第 182 回合的东向攻击、对应解说和击杀消息同时显示。将同一局前 294 个事件（含 56 条决策解说）分别按 50×44、80×24、37×30 和 44×40 渲染，逐帧检查尺寸与角色标记，均未越界。游戏消息最多两条、合计三行，连续重复的内容合并计数。
 
 自动测试不依赖上述实况记录。故障测试故意把临时目录内的 `watch.jsonl` 建成目录，使用 `-s` 时会看到预期的 `NetHack spectator output failed`。测试核对引擎仍能行动，故障解除后发出完整地图。
 
